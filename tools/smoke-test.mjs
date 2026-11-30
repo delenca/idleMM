@@ -1,0 +1,233 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
+const source = config.bundle
+    .map((relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8'))
+    .join('\n');
+
+function makeElement(tag = 'div') {
+    const element = {
+        tag,
+        style: {},
+        children: [],
+        _textContent: '',
+        append(...children) {
+            this.children.push(...children);
+        },
+        appendChild(child) {
+            this.children.push(child);
+        },
+        remove() {
+            this.removed = true;
+        },
+        addEventListener() {},
+        removeEventListener() {},
+        focus() {},
+        value: '',
+        scrollTop: 0,
+        scrollHeight: 0,
+    };
+    Object.defineProperty(element, 'textContent', {
+        get() {
+            return this._textContent;
+        },
+        set(value) {
+            this._textContent = String(value);
+            this.children.length = 0;
+        },
+    });
+    return element;
+}
+
+const body = makeElement('body');
+const document = {
+    createElement: makeElement,
+    body,
+    documentElement: body,
+    addEventListener() {},
+    removeEventListener() {},
+};
+const listeners = new Map();
+const engine = {
+    sceneInitialized: true,
+    gameAttributes: { h: { CurrentMap: 100, CustomLists: { h: {} }, ItemDefinitionsGET: { h: {} } } },
+    behaviors: { behaviors: [{ script: { _CloudLoadComplete: 1 } }] },
+};
+const window = {
+    __idleonGame: { 'com.stencyl.Engine': { engine } },
+    addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn);
+    },
+};
+
+const logs = [];
+const consoleStub = {
+    log: (...args) => logs.push(args.join(' ')),
+    warn: (...args) => logs.push(`WARN ${args.join(' ')}`),
+    error: (...args) => logs.push(`ERROR ${args.join(' ')}`),
+};
+
+new Function('window', 'document', 'console', source)(window, document, consoleStub);
+
+await new Promise((resolve) => setTimeout(resolve, 400));
+
+const api = window.IdleonMod;
+const statusMenu = body.children.find((element) => element.id === 'idleon-mod-status-menu');
+const features = api?.features || [];
+const activeStatusNames = features
+    .filter((feature) => typeof feature.status === 'function' && (typeof feature.active !== 'function' || feature.active(api) !== false))
+    .map((feature) => feature.name);
+const gatedStatusNames = features
+    .filter((feature) => typeof feature.status === 'function' && typeof feature.active === 'function')
+    .map((feature) => feature.name);
+const checks = [
+    ['runtime exposed', !!api],
+    ['features registered', api?.features.length >= 60],
+    ['current world detected', api?.getCurrentWorld() === 'W3'],
+    ['menu items registered', ['Teleport', 'Give Item', 'Skill / Class Levels', 'Inventory Editor', 'Double Money', 'Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free Candy', 'Free Candy Hours', 'Easy Kills', 'Easy Guild Tasks'].every((name) => api?.getMenu().some((item) => item.name === name)) === true],
+    ['world-scoped menu filtering',
+        api?.getVisibleMenu('W1').some((item) => item.name === 'Free Stamps') === true &&
+        api?.getVisibleMenu('W1').some((item) => item.name === 'Free Event Shop Upgrades') === true &&
+        api?.getVisibleMenu('W1').every((item) => item.name !== 'Free Killroy Shop') === true &&
+        api?.getVisibleMenu('W2').some((item) => item.name === 'Free Killroy Shop') === true &&
+        api?.getVisibleMenu('W2').some((item) => item.name === 'Free Cauldron Bubbles') === true &&
+        api?.getVisibleMenu('W2').some((item) => item.name === 'Free Vials') === true &&
+        api?.getVisibleMenu('W2').every((item) => item.name !== 'Free Construction') === true &&
+        api?.getVisibleMenu('W3').some((item) => item.name === 'Free Construction') === true &&
+        api?.getVisibleMenu('W3').some((item) => item.name === 'Free Refinery') === true &&
+        api?.getVisibleMenu('W3').some((item) => item.name === 'Free Atom Collider') === true &&
+        api?.getVisibleMenu('W3').every((item) => item.name !== 'Fast Breeding Teams') === true &&
+        api?.getVisibleMenu('W4').some((item) => item.name === 'Fast Breeding Teams') === true &&
+        api?.getVisibleMenu('W4').every((item) => item.name !== 'Free Atom Collider') === true &&
+        api?.getVisibleMenu('W4').every((item) => item.name !== 'Free Killroy Shop') === true &&
+        api?.getVisibleMenu('W5').some((item) => item.name === 'Fast Sailing') === true &&
+        api?.getVisibleMenu('W5').some((item) => item.name === 'Free Crew Upgrades') === true &&
+        api?.getVisibleMenu('W5').some((item) => item.name === 'Free Gaming Upgrades') === true &&
+        api?.getVisibleMenu('W5').some((item) => item.name === 'Easy Palette Unlocks') === true &&
+        api?.getVisibleMenu('W5').every((item) => item.name !== 'Free Construction') === true &&
+        api?.getVisibleMenu('W6').some((item) => item.name === 'Free Jade Emporium') === true &&
+        api?.getVisibleMenu('W6').some((item) => item.name === 'Free Sneaking Building Upgrades') === true &&
+        api?.getVisibleMenu('W6').some((item) => item.name === 'Free Farming Market Upgrades') === true &&
+        api?.getVisibleMenu('W6').every((item) => item.name !== 'Fast Sailing') === true &&
+        api?.getVisibleMenu('W7').some((item) => item.name === 'Guaranteed Observations') === true &&
+        api?.getVisibleMenu('W7').some((item) => item.name === 'Free Luminous Menagerie') === true &&
+        api?.getVisibleMenu('W7').every((item) => item.name !== 'Free Stamps') === true],
+    ['world matcher', api?.matchesWorld({ world: 'W3' }, 'W4') === false && api?.matchesWorld({ world: 'W3' }, 'W3') === true],
+    ['overlays created', body.children.length >= 6],
+    ['status menu created', !!statusMenu],
+    ['only active status sections', activeStatusNames.length === 0],
+    ['toggle sections are gated', ['Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free Candy', 'Easy Kills', 'Easy Guild Tasks'].every((name) => gatedStatusNames.includes(name))],
+    ['no standalone panels', body.children.every((element) => !String(element.id || '').startsWith('idleon-mod-panel-'))],
+    ['console commands registered', ['eval', 'giveitem', 'itemmenu', 'skillmenu', 'levels', 'inventory', 'inveditor', 'invmenu', 'doublemoney', 'doublecoins', 'freeshop', 'freeref', 'freerefinery', 'freestamps', 'freeeventshop', 'freebubbles', 'freevials', 'freekillroy', 'freeshipment', 'freeshipments', 'freeconstruction', 'freesalt', 'freesaltlick', 'freeprayer', 'freeprayers', 'vipbooks', 'vipmaxbooks', 'printermult', 'printmult', 'freemenu', 'freekitchen', 'freebreeding', 'fastteams', 'freeatom', 'fastsailing', 'fastsail', 'freecrew', 'freecaptains', 'freegaming', 'freegamingupg', 'easypalette', 'freepalette', 'freejade', 'freeemporium', 'freesneak', 'freesneaking', 'freeninjaknowledge', 'freemarket', 'freefarmmarket', 'freeexotic', 'freeexoticmarket', 'freeobservations', 'freeobs', 'obs300', 'freemena', 'freemenagerie', 'freecandy', 'freecandyhours', 'candyhours', 'easykills'].every((name) => api?.getCommands().has(name) === true)],
+    ['log buffer populated', api?.getLog().length > 0],
+    ['engine reachable', api?.getEngine() === engine],
+    ['gga reachable', !!api?.getGGA()],
+];
+
+let hiddenKeyupStops = 0;
+const hiddenKeyupEvent = {
+    key: 'ArrowRight',
+    stopPropagation() {
+        hiddenKeyupStops++;
+    },
+    preventDefault() {},
+};
+for (const keyup of listeners.get('keyup') || []) {
+    keyup(hiddenKeyupEvent);
+}
+checks.push(['hidden menus do not swallow keyup', hiddenKeyupStops === 0]);
+
+const fakeKeyEvent = {
+    key: 'F7',
+    code: 'F7',
+    stopPropagation() {},
+    preventDefault() {},
+};
+for (const keydown of listeners.get('keydown') || []) {
+    keydown(fakeKeyEvent);
+}
+checks.push(['F7 toggles status menu', statusMenu?.style.display === 'flex']);
+
+const fakeF8Event = {
+    key: 'F8',
+    code: 'F8',
+    stopPropagation() {},
+    preventDefault() {},
+};
+for (const keydown of listeners.get('keydown') || []) {
+    keydown(fakeF8Event);
+}
+const modMenu = body.children.find((element) => element.id === 'idleon-mod-menu');
+const menuList = (modMenu?.children || []).find((element) => element.id === 'idleon-mod-menu-list');
+const inventoryRoot = body.children.find((element) => element.id === 'idleon-mod-inventory');
+const menuChildren = menuList?.children || [];
+const groupHeaders = menuChildren.filter((element) => element.children.length === 0).map((element) => element.textContent);
+const tickboxes = menuChildren.flatMap((element) => element.children).filter((element) => ['☑', '☐'].includes(element.textContent));
+const resizeHandle = (modMenu?.children || []).find((element) => element.id === 'idleon-mod-menu-resize');
+const groupOrder = groupHeaders.map((label) => (label.startsWith('GLOBAL') ? 0 : Number(/WORLD (\d+)/.exec(label)?.[1] || 999)));
+checks.push(['F8 toggles mod menu', modMenu?.style.display === 'flex']);
+checks.push(['mod menu resize handle', !!resizeHandle]);
+checks.push(['inventory editor created', !!inventoryRoot]);
+checks.push(['mod menu grouped by world', groupHeaders.some((label) => label.startsWith('GLOBAL')) && groupHeaders.some((label) => label.startsWith('WORLD 1')) && groupHeaders.some((label) => label.startsWith('WORLD 7')) && groupOrder.every((value, index) => index === 0 || value >= groupOrder[index - 1])]);
+const activeFeatureNames = new Set((api?.features || []).filter((feature) => typeof feature.active === 'function').map((feature) => feature.name));
+const expectedTickboxes = (api?.getMenu() || []).filter((item) => activeFeatureNames.has(item.name)).length;
+checks.push(['mod menu tickboxes', tickboxes.length === expectedTickboxes && tickboxes.every((box) => box.textContent === '☐')]);
+checks.push(['stay-open actions marked', (api?.getMenu() || []).find((item) => item.name === 'Double Money')?.keepOpen === true]);
+checks.push(['overlay registry available', typeof api?.registerOverlay === 'function' && typeof api?.hideOverlays === 'function' && typeof api?.getOpenOverlays === 'function']);
+
+let overlayHidden = false;
+api?.registerOverlay('__smoke_test_overlay', {
+    hide() {
+        overlayHidden = true;
+    },
+    isVisible() {
+        return !overlayHidden;
+    },
+});
+const hiddenOverlays = api?.hideOverlays() || [];
+checks.push(['overlays close on demand', overlayHidden && hiddenOverlays.includes('__smoke_test_overlay') && !(api?.getOpenOverlays() || []).includes('__smoke_test_overlay')]);
+
+let visibleKeyDownStops = 0;
+let visibleKeyupStops = 0;
+const movementKeyDown = {
+    key: 'ArrowRight',
+    stopPropagation() {
+        visibleKeyDownStops++;
+    },
+    preventDefault() {},
+};
+const movementKeyup = {
+    key: 'ArrowRight',
+    stopPropagation() {
+        visibleKeyupStops++;
+    },
+    preventDefault() {},
+};
+for (const keydown of listeners.get('keydown') || []) {
+    keydown(movementKeyDown);
+}
+for (const keyup of listeners.get('keyup') || []) {
+    keyup(movementKeyup);
+}
+checks.push(['open menus block movement keydown', visibleKeyDownStops > 0]);
+checks.push(['open menus do not swallow keyup', visibleKeyupStops === 0]);
+
+api?.dispose();
+checks.push(['dispose removes overlays', body.children.every((element) => element.removed === true)]);
+
+let failed = false;
+for (const [name, ok] of checks) {
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`);
+    if (!ok) failed = true;
+}
+if (failed) {
+    console.log(logs.join('\n'));
+    process.exitCode = 1;
+}

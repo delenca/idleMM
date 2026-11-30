@@ -1,0 +1,162 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+    CdpClient,
+    findGamePage,
+    makeLogger,
+    patchGameScript,
+    sleep,
+    startGame,
+    waitForCdp,
+} from './src/cdp.mjs';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
+const log = makeLogger(config.logLevel);
+const attachOnly = process.argv.includes('--attach');
+
+function buildBundle() {
+    return (
+        config.bundle
+            .map((relativePath) => {
+                const filePath = path.join(root, relativePath);
+                return `/* ===== ${relativePath} ===== */\n${fs.readFileSync(filePath, 'utf8')}`;
+            })
+            .join('\n') + '\n'
+    );
+}
+
+async function main() {
+    if (!attachOnly) {
+        await startGame(config, log);
+    }
+
+    await waitForCdp(config.cdpPort, config.startTimeoutMs, log);
+    const page = await findGamePage(config.cdpPort, config.pageTimeoutMs, log);
+    const client = new CdpClient(page.webSocketDebuggerUrl);
+    await client.connect();
+
+    await client.send('Runtime.enable');
+    await client.send('Page.enable');
+    await client.send('Network.enable');
+    await client.send('Network.setCacheDisabled', { cacheDisabled: true });
+
+    client.on('Fetch.requestPaused', async (event) => {
+        const { requestId, request, responseStatusCode, responseHeaders, responseStatusText } = event;
+        try {
+            const isGameScript = String(request?.url || '').endsWith('/N.js') || String(request?.url || '').includes('N.js');
+            if (!isGameScript || responseStatusCode === undefined) {
+                await client.send('Fetch.continueRequest', { requestId });
+                return;
+            }
+
+            const bodyResult = await client.send('Fetch.getResponseBody', { requestId });
+            const original = bodyResult.base64Encoded
+                ? Buffer.from(bodyResult.body, 'base64').toString('utf8')
+                : bodyResult.body;
+            const patched = patchGameScript(original);
+            const headers = (responseHeaders || []).filter(
+                ({ name }) =>
+                    !['content-length', 'content-encoding', 'transfer-encoding'].includes(name.toLowerCase())
+            );
+            headers.push({ name: 'Content-Length', value: String(Buffer.byteLength(patched, 'utf8')) });
+
+            await client.send('Fetch.fulfillRequest', {
+                requestId,
+                responseCode: responseStatusCode,
+                responsePhrase: responseStatusText || undefined,
+                responseHeaders: headers,
+                body: Buffer.from(patched, 'utf8').toString('base64'),
+            });
+            log('info', 'Patched N.js: window.__idleonGame exposed');
+        } catch (error) {
+            log('error', 'N.js patch failed:', error.message);
+            try {
+                await client.send('Fetch.continueRequest', { requestId });
+            } catch {
+                // The request may already be gone.
+            }
+        }
+    });
+
+    await client.send('Fetch.enable', {
+        patterns: [{ urlPattern: config.scriptUrlPattern, resourceType: 'Script', requestStage: 'Response' }],
+    });
+
+    client.on('Runtime.consoleAPICalled', (event) => {
+        const text = event.args
+            .map((argument) => argument.value ?? argument.description ?? argument.type)
+            .join(' ');
+        if (text.includes('[idleon-mod]')) {
+            log('info', `game: ${text}`);
+        } else if (config.logLevel === 'debug') {
+            log('debug', `game: ${text}`);
+        }
+    });
+
+    client.on('Runtime.exceptionThrown', (event) => {
+        const details = event.exceptionDetails || {};
+        const message = details.exception?.description || details.text || 'unknown';
+        const location = details.url ? ` at ${details.url}:${(details.lineNumber || 0) + 1}` : '';
+        log('error', `game exception${location}:`, message);
+    });
+
+    let scriptIdentifier = null;
+    async function inject() {
+        const source = buildBundle();
+        if (scriptIdentifier) {
+            await client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptIdentifier });
+        }
+        const added = await client.send('Page.addScriptToEvaluateOnNewDocument', { source });
+        scriptIdentifier = added.identifier;
+
+        const result = await client.send('Runtime.evaluate', {
+            expression: source,
+            awaitPromise: true,
+            allowUnsafeEvalBlockedByCSP: true,
+        });
+        if (result.exceptionDetails) {
+            log('error', 'Injection error:', result.exceptionDetails.text);
+        } else {
+            log('info', 'Mod bundle injected');
+        }
+    }
+
+    await inject();
+
+    if (config.reloadOnStart) {
+        log('info', 'Reloading page so the patched N.js is used');
+        await client.send('Page.reload', { ignoreCache: true });
+    }
+
+    if (config.hotReload) {
+        const timers = new Map();
+        for (const relativePath of config.bundle) {
+            const filePath = path.join(root, relativePath);
+            fs.watch(filePath, () => {
+                clearTimeout(timers.get(relativePath));
+                timers.set(
+                    relativePath,
+                    setTimeout(() => {
+                        log('info', `File changed: ${relativePath}`);
+                        inject().catch((error) => log('error', 'Reload failed:', error.message));
+                    }, 200)
+                );
+            });
+        }
+        log('info', 'Hot reload enabled');
+    }
+
+    process.on('SIGINT', async () => {
+        await client.close();
+        process.exit(0);
+    });
+
+    log('info', 'Mod launcher running. Press Ctrl+C to stop.');
+}
+
+main().catch((error) => {
+    console.error('[fatal]', error.message);
+    process.exitCode = 1;
+});

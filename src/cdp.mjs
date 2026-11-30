@@ -1,0 +1,221 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+export { sleep };
+
+const GAME_IMAGE_NAME = 'LegendsOfIdleon.exe';
+
+export function makeLogger(minLevel = 'info') {
+    const rank = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
+    const threshold = rank[minLevel] ?? 1;
+    return (level, ...args) => {
+        if ((rank[level] ?? 1) >= threshold) {
+            console.error(`[${level}]`, ...args);
+        }
+    };
+}
+
+export async function fetchJson(url, timeoutMs = 2000) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) {
+        throw new Error(`${url} returned HTTP ${response.status}`);
+    }
+    return response.json();
+}
+
+export async function waitForCdp(port, timeoutMs = 60000, log = () => {}) {
+    const deadline = Date.now() + timeoutMs;
+    let lastError = null;
+
+    while (Date.now() < deadline) {
+        try {
+            const version = await fetchJson(`http://127.0.0.1:${port}/json/version`, 1200);
+            if (version.webSocketDebuggerUrl) {
+                log('info', `CDP ready on port ${port}`);
+                return version;
+            }
+        } catch (error) {
+            lastError = error;
+        }
+        await sleep(300);
+    }
+
+    throw new Error(
+        `Timed out waiting for CDP on port ${port}. ` +
+            `Make sure the game was launched with --remote-debugging-port. ${lastError?.message ?? ''}`
+    );
+}
+
+export async function findGamePage(port, timeoutMs = 30000, log = () => {}) {
+    const deadline = Date.now() + timeoutMs;
+    let seen = [];
+
+    while (Date.now() < deadline) {
+        try {
+            const targets = await fetchJson(`http://127.0.0.1:${port}/json/list`, 1500);
+            seen = targets;
+            const pages = targets.filter(
+                (target) =>
+                    target.type === 'page' &&
+                    target.webSocketDebuggerUrl &&
+                    !String(target.url).startsWith('devtools://')
+            );
+            const match =
+                pages.find((target) => /idleon/i.test(`${target.title || ''} ${target.url || ''}`)) ||
+                pages.find((target) => target.url && target.url !== 'about:blank') ||
+                pages[0];
+
+            if (match) {
+                log('info', `Target: ${match.title || match.url}`);
+                return match;
+            }
+        } catch {
+            // CDP may not be fully up yet.
+        }
+        await sleep(300);
+    }
+
+    const summary = seen.map((target) => ({ type: target.type, url: target.url, title: target.title }));
+    throw new Error(`No CDP page target found. Targets seen: ${JSON.stringify(summary)}`);
+}
+
+export function isGameRunning() {
+    if (process.platform !== 'win32') {
+        return false;
+    }
+    try {
+        const output = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${GAME_IMAGE_NAME}`], {
+            encoding: 'utf8',
+            windowsHide: true,
+        });
+        return new RegExp(GAME_IMAGE_NAME.replace('.', '\\.'), 'i').test(output);
+    } catch {
+        return false;
+    }
+}
+
+export async function startGame(config, log = () => {}) {
+    try {
+        await waitForCdp(config.cdpPort, 1500);
+        log('info', 'Reusing an existing CDP-enabled game session');
+        return;
+    } catch {
+        // Not running with debugging enabled; launch below.
+    }
+
+    if (isGameRunning()) {
+        throw new Error(
+            'IdleOn is already running without remote debugging. ' +
+                'Close the game completely, then run the launcher again.'
+        );
+    }
+
+    log('info', `Launching ${config.gameExePath}`);
+    const child = spawn(
+        config.gameExePath,
+        [`--remote-debugging-port=${config.cdpPort}`, '--remote-allow-origins=*'],
+        { detached: true, stdio: 'ignore', windowsHide: false }
+    );
+    child.on('error', (error) => log('error', 'Game launch failed:', error.message));
+    child.unref();
+}
+
+export function patchGameScript(source) {
+    const pattern = /(\w+)\.ApplicationMain\s*=/;
+    if (!pattern.test(source)) {
+        throw new Error('Could not find the ApplicationMain hook in N.js');
+    }
+    return source.replace(pattern, 'window.__idleonGame=$1;$&');
+}
+
+export class CdpClient {
+    constructor(webSocketUrl) {
+        this.webSocketUrl = webSocketUrl;
+        this.nextId = 1;
+        this.pending = new Map();
+        this.listeners = new Map();
+        this.ws = null;
+    }
+
+    async connect(timeoutMs = 15000) {
+        this.ws = new WebSocket(this.webSocketUrl);
+
+        await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('CDP WebSocket connect timeout')), timeoutMs);
+            this.ws.onopen = () => {
+                clearTimeout(timer);
+                resolve();
+            };
+            this.ws.onerror = (event) => {
+                clearTimeout(timer);
+                reject(new Error(`CDP WebSocket error: ${event.message || 'unknown'}`));
+            };
+        });
+
+        this.ws.onmessage = ({ data }) => {
+            let message;
+            try {
+                message = JSON.parse(data);
+            } catch {
+                return;
+            }
+
+            if (message.id != null && this.pending.has(message.id)) {
+                const entry = this.pending.get(message.id);
+                this.pending.delete(message.id);
+                clearTimeout(entry.timer);
+                if (message.error) {
+                    entry.reject(new Error(`${message.error.message} (${message.error.code})`));
+                } else {
+                    entry.resolve(message.result);
+                }
+                return;
+            }
+
+            const handlers = this.listeners.get(message.method);
+            if (handlers) {
+                for (const handler of [...handlers]) {
+                    try {
+                        handler(message.params || {});
+                    } catch (error) {
+                        console.error('[cdp] event handler error:', error);
+                    }
+                }
+            }
+        };
+
+        this.ws.onclose = () => {
+            for (const entry of this.pending.values()) {
+                clearTimeout(entry.timer);
+                entry.reject(new Error('CDP connection closed'));
+            }
+            this.pending.clear();
+        };
+    }
+
+    on(method, handler) {
+        if (!this.listeners.has(method)) {
+            this.listeners.set(method, new Set());
+        }
+        this.listeners.get(method).add(handler);
+        return () => this.listeners.get(method)?.delete(handler);
+    }
+
+    send(method, params = {}, timeoutMs = 120000) {
+        const id = this.nextId++;
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                this.pending.delete(id);
+                reject(new Error(`CDP timeout: ${method}`));
+            }, timeoutMs);
+            this.pending.set(id, { resolve, reject, timer });
+            this.ws.send(JSON.stringify({ id, method, params }));
+        });
+    }
+
+    async close() {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.close();
+        }
+    }
+}
