@@ -154,7 +154,7 @@ async function main() {
         ['features registered', gameState?.features >= 60],
         ['mystery stone hook patched', output.includes('Mystery stone hook')],
         ['mystery stat hook patched', output.includes('stat selection')],
-        ['gem shop cost hook patched', output.includes('Gem Shop cost hook')],
+        ['gem shop 1-gem cost hook patched', output.includes('Gem Shop 1-gem cost hook')],
         ['mystery stat selector registered', gameState?.mysteryStatControl === 'select'],
         ['no standalone panels', gameState?.modPanels === 0],
         ['console overlay present', !!gameState?.consoleRoot],

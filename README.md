@@ -99,7 +99,7 @@ Like the other features, this is local/client-side only and may be corrected by 
 
 ## Gem Shop
 
-Select **Free Gem Shop** from the F8 menu (or use `freegemshop` / `gemshopfree`) to make every Gem Shop item cost `0` gems. The same in-memory `N.js` hook covers the displayed cost, the purchase-button availability check, and the actual gem deduction, so the shop shows `COST: 0` while the toggle is on.
+Select **Free Gem Shop** from the F8 menu (or use `freegemshop` / `gemshopfree`) to make every Gem Shop item cost `1` gem. The game rejects zero-cost Gem Shop purchases, so the toggle uses `1` instead. The same in-memory `N.js` hook covers the displayed cost, the purchase-button availability check, and the actual gem deduction, so the shop shows `COST: 1` while the toggle is on.
 
 Select **Limited Specials 99 Stock** (or use `ltdstock99` / `limitedstock99`) to set every item on the Gem Shop's **SPECIALS > Limited Specials** page to `99` stock. The game will keep showing `YOU_HAVE_BOUGHT: x/99`, and the stock values are re-applied if the server refreshes the page. Turning either toggle off restores the original costs/stock. These are client-side changes; the server may correct gem balances or purchases on reconnect. Implemented in `mods/gem-shop.js` with the cost hook applied by the launcher.
 
@@ -167,7 +167,7 @@ Free Pet Park pets are intentionally not included: purchases require a server re
 | --- | --- | --- |
 | Free Candy | `freecandy` | Time Candies skip time on every map and show the normal AFK gains screen; the 1-hour candy uses the configured duration (168 hours by default) |
 | Free Candy Hours | `freecandyhours` / `candyhours` | Sets how many hours the 1-hour Time Candy grants (default 168); also editable with the number input in the F8 menu |
-| Free Gem Shop | `freegemshop` / `gemshopfree` | All Gem Shop items cost 0 gems |
+| Free Gem Shop | `freegemshop` / `gemshopfree` | All Gem Shop items cost 1 gem |
 | Limited Specials 99 Stock | `ltdstock99` / `limitedstock99` | Every Limited Specials item has 99 stock |
 | Easy Kills | `easykills` | All enemy definitions have 1 HP and deal 1 damage on every map |
 | 100% Upgrade Stone Success | `upgestones` / `stone100` | Every upgrade stone has a 100% success rate, and Mystery stones always add their max positive stat |

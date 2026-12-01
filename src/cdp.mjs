@@ -227,16 +227,21 @@ export function patchGameScript(source) {
     }
     // Gem Shop cost lookups are repeated in the purchase handlers and the
     // description/button rendering. Wrapping all three keeps the displayed
-    // cost and the actual charge in sync with the Free Gem Shop toggle.
+    // cost and the actual charge in sync with the Free Gem Shop toggle. The
+    // game rejects zero-cost purchases, so the toggle charges 1 gem instead.
     const gemCostExpression = 'Math\\.round\\(c\\.asNumber\\(a\\.engine\\.getGameAttribute\\("GemItemsPurchased"\\)\\[0\\s*\\|\\s*c\\.asNumber\\(this\\._PurchaseInfoList\\[4\\]\\)\\]\\)\\s*\\*\\s*c\\.asNumber\\(this\\._PurchaseInfoList\\[7\\]\\)\\s*\\+\\s*c\\.asNumber\\(this\\._PurchaseInfoList\\[3\\]\\)\\)';
     const gemCostPattern = new RegExp(`(this\\._GemCost\\s*=\\s*)(${gemCostExpression})`, 'g');
-    const gemCostHookPattern = /this\._GemCost\s*=\s*window\.__idleonModFreeGemShop\s*\?\s*0\s*:\s*Math\.round\(/;
-    if (!gemCostHookPattern.test(patched)) {
+    const gemCostHookPattern = /this\._GemCost\s*=\s*window\.__idleonModFreeGemShop\s*\?\s*[01]\s*:\s*Math\.round\(/;
+    const gemCostHookReplacePattern = /(this\._GemCost\s*=\s*window\.__idleonModFreeGemShop\s*\?\s*)[01](\s*:\s*Math\.round\()/g;
+    if (gemCostHookPattern.test(patched)) {
+        // Upgrade hooks from older CDP sessions that still used 0 gems.
+        patched = patched.replace(gemCostHookReplacePattern, (_match, prefix, suffix) => `${prefix}1${suffix}`);
+    } else {
         if (!gemCostPattern.test(patched)) {
             throw new Error('Could not find the Gem Shop cost calculation in N.js');
         }
         gemCostPattern.lastIndex = 0;
-        patched = patched.replace(gemCostPattern, (_match, prefix, expression) => `${prefix}window.__idleonModFreeGemShop?0:${expression}`);
+        patched = patched.replace(gemCostPattern, (_match, prefix, expression) => `${prefix}window.__idleonModFreeGemShop?1:${expression}`);
     }
     if (!patched.includes('window.__idleonGame=')) {
         patched = patched.replace(pattern, 'window.__idleonGame=$1;$&');

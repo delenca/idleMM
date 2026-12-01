@@ -32,7 +32,7 @@
     function enableFree() {
         freeEnabled = true;
         syncFreeFlag();
-        api.log('Free Gem Shop enabled: all gem purchases cost 0 gems');
+        api.log('Free Gem Shop enabled: all gem purchases cost 1 gem');
         return true;
     }
 
@@ -111,12 +111,12 @@
         }
     }
 
-    api.command('freegemshop', toggleFree, 'toggle zero-cost Gem Shop purchases', { world: 'all' });
-    api.command('gemshopfree', toggleFree, 'toggle zero-cost Gem Shop purchases', { world: 'all' });
+    api.command('freegemshop', toggleFree, 'toggle 1-gem Gem Shop purchases', { world: 'all' });
+    api.command('gemshopfree', toggleFree, 'toggle 1-gem Gem Shop purchases', { world: 'all' });
     api.command('ltdstock99', toggleStock, 'toggle 99 stock on Gem Shop Limited Specials', { world: 'all' });
     api.command('limitedstock99', toggleStock, 'toggle 99 stock on Gem Shop Limited Specials', { world: 'all' });
 
-    api.menu('Free Gem Shop', toggleFree, 'all Gem Shop items cost 0 gems', { world: 'all' });
+    api.menu('Free Gem Shop', toggleFree, 'all Gem Shop items cost 1 gem', { world: 'all' });
     api.menu('Limited Specials 99 Stock', toggleStock, 'each Limited Special has 99 stock', { world: 'all' });
 
     api.feature({
@@ -126,7 +126,7 @@
         status() {
             return [
                 `Free Gem Shop: ${freeEnabled ? 'ON' : 'OFF'}`,
-                `Gem purchase cost: ${freeEnabled ? '0 gems' : 'normal'}`,
+                `Gem purchase cost: ${freeEnabled ? '1 gem' : 'normal'}`,
                 'Toggle via F8 menu > Free Gem Shop',
             ];
         },

@@ -129,6 +129,7 @@ const mysteryStatChain = 'this._dummynumber3=c.randomFloatBetween(0,1),.05>this.
 const gemCostSample = 'this._GemCost=Math.round(c.asNumber(a.engine.getGameAttribute("GemItemsPurchased")[0|c.asNumber(this._PurchaseInfoList[4])])*c.asNumber(this._PurchaseInfoList[7])+c.asNumber(this._PurchaseInfoList[3]))';
 const patchedScriptSample = patchGameScript(`var Demo = {}; Demo.ApplicationMain = 1;\n${mysteryRoll}\n${mysteryStatChain}\n${gemCostSample}`);
 const repatchedScriptSample = patchGameScript(patchedScriptSample);
+const legacyCostHookSample = patchGameScript(patchedScriptSample.replace('window.__idleonModFreeGemShop?1:', 'window.__idleonModFreeGemShop?0:'));
 const checks = [
     ['runtime exposed', !!api],
     ['features registered', api?.features.length >= 60],
@@ -174,7 +175,8 @@ const checks = [
     ['N.js exposes game namespace', patchedScriptSample.includes('window.__idleonGame=Demo')],
     ['N.js Mystery roll hook', patchedScriptSample.includes('window.__idleonModMysteryMaxPositive?(0|c.asNumber')],
     ['N.js Mystery stat hook', patchedScriptSample.includes('window.__idleonModMysteryStat?(this._DummyText2=')],
-    ['N.js Gem Shop cost hook', patchedScriptSample.includes('this._GemCost=window.__idleonModFreeGemShop?0:Math.round(')],
+    ['N.js Gem Shop cost hook', patchedScriptSample.includes('this._GemCost=window.__idleonModFreeGemShop?1:Math.round(')],
+    ['legacy 0-cost Gem Shop hook upgrades to 1', legacyCostHookSample.includes('window.__idleonModFreeGemShop?1:Math.round(') && !legacyCostHookSample.includes('window.__idleonModFreeGemShop?0:Math.round(')],
     ['N.js patch is idempotent', repatchedScriptSample === patchedScriptSample],
     ['Mystery stat selector registered', api?.getMenu().some((item) => item.name === 'Mystery Stone Stat' && item.control === 'select' && item.options?.some((option) => option.value === 'STR')) === true],
 ];
