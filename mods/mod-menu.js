@@ -17,6 +17,10 @@
     let activePointerCleanup = null;
     let pointerInsideMenu = false;
     let lastRenderKey = null;
+    let groupsInitialized = false;
+    let trackingLoadShift = true;
+    let shiftHeldDuringLoad = window.__idleonLoadShift === true;
+    let loadShiftAutoShown = false;
     const GEOMETRY_KEY = 'idleon-mod-menu-geometry';
     const COLLAPSED_KEY = 'idleon-mod-menu-collapsed';
     const collapsedGroups = new Set();
@@ -97,21 +101,17 @@
     }
 
     function loadCollapsed() {
+        // Every reload starts with every category minimized. Expanded headings
+        // are kept only for the current page session.
+        collapsedGroups.clear();
         try {
             const storage = window.localStorage;
-            const saved = storage && storage.getItem(COLLAPSED_KEY);
-            if (saved) {
-                const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed)) {
-                    for (const group of parsed) {
-                        if (typeof group === 'string') {
-                            collapsedGroups.add(group);
-                        }
-                    }
-                }
+            if (storage) {
+                storage.removeItem(COLLAPSED_KEY);
             }
         } catch {
-            // Storage can be unavailable in embedded contexts; start expanded.
+            // Storage can be unavailable in embedded contexts; session state
+            // still starts collapsed.
         }
     }
 
@@ -123,6 +123,51 @@
             }
         } catch {
             // Ignore storage failures; the current session still keeps the state.
+        }
+    }
+
+    function onLoadShiftKey(event) {
+        if (!trackingLoadShift) {
+            return;
+        }
+        if (event.type === 'keydown' && (event.key === 'Shift' || event.shiftKey)) {
+            shiftHeldDuringLoad = true;
+        } else if (event.type === 'keyup' && event.key === 'Shift') {
+            shiftHeldDuringLoad = false;
+        }
+    }
+
+    function onLoadBlur() {
+        if (trackingLoadShift) {
+            shiftHeldDuringLoad = false;
+        }
+    }
+
+    function startLoadShiftTracking() {
+        window.addEventListener('keydown', onLoadShiftKey, true);
+        window.addEventListener('keyup', onLoadShiftKey, true);
+        window.addEventListener('blur', onLoadBlur, true);
+        api.onCleanup(() => {
+            trackingLoadShift = false;
+            window.removeEventListener('keydown', onLoadShiftKey, true);
+            window.removeEventListener('keyup', onLoadShiftKey, true);
+            window.removeEventListener('blur', onLoadBlur, true);
+        });
+    }
+
+    function finishLoadShiftTracking() {
+        if (!trackingLoadShift) {
+            return;
+        }
+        trackingLoadShift = false;
+        window.removeEventListener('keydown', onLoadShiftKey, true);
+        window.removeEventListener('keyup', onLoadShiftKey, true);
+        window.removeEventListener('blur', onLoadBlur, true);
+        // Holding Shift during loading is the opt-in to auto-open the menu.
+        // Without it the menu stays hidden until F8 is pressed.
+        if (shiftHeldDuringLoad && !loadShiftAutoShown && window.IdleonMod === api && root) {
+            loadShiftAutoShown = true;
+            show();
         }
     }
 
@@ -477,6 +522,28 @@
         const scrollTop = Number(list.scrollTop) || 0;
         const items = api.getMenu ? api.getMenu() : [];
         const current = api.getCurrentWorld ? api.getCurrentWorld() : null;
+        const groups = new Map();
+        for (const item of items) {
+            const group = declaredWorld(item);
+            if (!matchesSearch(item, group)) {
+                continue;
+            }
+            if (!groups.has(group)) {
+                groups.set(group, []);
+            }
+            groups.get(group).push(item);
+        }
+
+        const orderedGroups = [...groups.keys()].sort((a, b) => worldSortKey(a) - worldSortKey(b) || a.localeCompare(b));
+        if (!groupsInitialized && orderedGroups.length) {
+            // All categories start minimized on every reload.
+            for (const group of orderedGroups) {
+                collapsedGroups.add(group);
+            }
+            groupsInitialized = true;
+            saveCollapsed();
+        }
+
         // Refresh at most when something actually changed. Rebuilding hundreds
         // of rows every tick made clicks (including the close button) feel
         // laggy while the game loop was busy.
@@ -493,20 +560,6 @@
             list.appendChild(empty);
             return;
         }
-
-        const groups = new Map();
-        for (const item of items) {
-            const group = declaredWorld(item);
-            if (!matchesSearch(item, group)) {
-                continue;
-            }
-            if (!groups.has(group)) {
-                groups.set(group, []);
-            }
-            groups.get(group).push(item);
-        }
-
-        const orderedGroups = [...groups.keys()].sort((a, b) => worldSortKey(a) - worldSortKey(b) || a.localeCompare(b));
         if (!orderedGroups.length) {
             const empty = document.createElement('div');
             empty.textContent = `No settings match "${String(searchInput && searchInput.value ? searchInput.value : searchText)}".`;
@@ -850,18 +903,30 @@
     }
 
     function buildWhenReady() {
-        if (document.body || document.documentElement) {
+        const finish = () => {
             build();
+            if (shiftHeldDuringLoad) {
+                show();
+            }
+            // Give keys pressed while the page was still loading a moment to
+            // arrive, then stop listening. Game readiness is not required: the
+            // menu is usable before the first map finishes loading.
+            const timer = setTimeout(finishLoadShiftTracking, 1000);
+            api.onCleanup(() => clearTimeout(timer));
+        };
+        if (document.body || document.documentElement) {
+            finish();
             return;
         }
         const timer = setInterval(() => {
             if (document.body || document.documentElement) {
                 clearInterval(timer);
-                build();
+                finish();
             }
         }, 50);
         api.onCleanup(() => clearInterval(timer));
     }
+    startLoadShiftTracking();
     loadCollapsed();
     buildWhenReady();
 

@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -14,6 +15,35 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
 const log = makeLogger(config.logLevel);
 const attachOnly = process.argv.includes('--attach');
+
+// Holding Shift while launching is the opt-in to auto-open the F8 menu. The
+// key may already be down before the game page exists, so read the physical
+// modifier state here and pass it into the injected bundle.
+function shiftHeldAtLaunch() {
+    if (process.platform !== 'win32') {
+        return false;
+    }
+    try {
+        const value = execFileSync(
+            'powershell',
+            [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                'Add-Type -AssemblyName System.Windows.Forms; [int][System.Windows.Forms.Control]::ModifierKeys -band 1',
+            ],
+            { encoding: 'utf8', timeout: 2000, windowsHide: true }
+        ).trim();
+        return value === '1';
+    } catch {
+        return false;
+    }
+}
+
+const shiftLoadPrefix = shiftHeldAtLaunch() ? 'window.__idleonLoadShift = true;\n' : '';
+if (shiftLoadPrefix) {
+    log('info', 'Shift held at launch: the F8 menu will open automatically');
+}
 
 // Launch.bat can run this script through the game's own Electron runtime
 // (ELECTRON_RUN_AS_NODE=1) so Node does not need to be installed. The game we
@@ -131,7 +161,7 @@ async function main() {
 
     let scriptIdentifier = null;
     async function inject() {
-        const source = buildBundle();
+        const source = shiftLoadPrefix + buildBundle();
         if (scriptIdentifier) {
             await client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptIdentifier });
         }

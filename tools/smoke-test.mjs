@@ -186,19 +186,31 @@ const modMenu = body.children.find((element) => element.id === 'idleon-mod-menu'
 const menuList = (modMenu?.children || []).find((element) => element.id === 'idleon-mod-menu-list');
 const inventoryRoot = body.children.find((element) => element.id === 'idleon-mod-inventory');
 const menuChildren = menuList?.children || [];
-const groupHeaders = menuChildren
+const groupHeaderElements = menuChildren
+    .filter((element) => element.children.length === 0 && /^[▾▸] /.test(element.textContent));
+const groupHeaders = groupHeaderElements.map((element) => element.textContent);
+const menuLabels = groupHeaders.map((label) => label.replace(/^[▾▸] /, ''));
+for (const heading of groupHeaderElements) {
+    heading.dispatchEvent({
+        type: 'click',
+        stopPropagation() {},
+        preventDefault() {},
+    });
+}
+const expandedChildren = menuList?.children || [];
+const expandedHeaders = expandedChildren
     .filter((element) => element.children.length === 0)
     .map((element) => element.textContent)
     .filter((label) => /^[▾▸] /.test(label));
-const menuLabels = groupHeaders.map((label) => label.replace(/^[▾▸] /, ''));
-const tickboxes = menuChildren.flatMap((element) => element.children).filter((element) => ['☑', '☐'].includes(element.textContent));
+const tickboxes = expandedChildren.flatMap((element) => element.children).filter((element) => ['☑', '☐'].includes(element.textContent));
 const resizeHandle = (modMenu?.children || []).find((element) => element.id === 'idleon-mod-menu-resize');
 const groupOrder = menuLabels.map((label) => (label.startsWith('GLOBAL') ? 0 : Number(/WORLD (\d+)/.exec(label)?.[1] || 999)));
 checks.push(['F8 toggles mod menu', modMenu?.style.display === 'flex']);
 checks.push(['mod menu resize handle', !!resizeHandle]);
 checks.push(['inventory editor created', !!inventoryRoot]);
 checks.push(['mod menu grouped by world', menuLabels.some((label) => label.startsWith('GLOBAL')) && menuLabels.some((label) => label.startsWith('WORLD 1')) && menuLabels.some((label) => label.startsWith('WORLD 7')) && groupOrder.every((value, index) => index === 0 || value >= groupOrder[index - 1])]);
-checks.push(['mod menu categories collapsible', groupHeaders.length > 0 && groupHeaders.every((label) => label.startsWith('▾ '))]);
+checks.push(['mod menu categories start minimized', groupHeaders.length > 0 && groupHeaders.every((label) => label.startsWith('▸ '))]);
+checks.push(['mod menu categories collapsible', expandedHeaders.length === groupHeaders.length && expandedHeaders.every((label) => label.startsWith('▾ '))]);
 const activeFeatureNames = new Set((api?.features || []).filter((feature) => typeof feature.active === 'function').map((feature) => feature.name));
 const expectedTickboxes = (api?.getMenu() || []).filter((item) => activeFeatureNames.has(item.name)).length;
 checks.push(['mod menu tickboxes', tickboxes.length === expectedTickboxes && tickboxes.every((box) => box.textContent === '☐')]);
