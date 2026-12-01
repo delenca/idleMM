@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
-const outputPath = path.join(root, 'IdleOnMod.exe');
+const outputPath = path.resolve(root, '..', 'IdleOnMod.exe');
 
 // Everything the launcher needs at runtime, including every file that is
 // injected into the game by buildBundle().
