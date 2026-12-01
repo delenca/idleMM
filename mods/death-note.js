@@ -15,6 +15,7 @@
     let root = null;
     let summary = null;
     let rows = null;
+    let lastRenderKey = null;
 
     function getWorkbench() {
         const game = api.getGame();
@@ -115,14 +116,24 @@
         const map = Number(api.getCurrentMapId());
         if (!enabled || map !== TOWN_MAP) {
             root.style.display = 'none';
+            lastRenderKey = null;
             return;
         }
         const data = collectDeathNote();
         if (!data) {
             root.style.display = 'none';
+            lastRenderKey = null;
             return;
         }
 
+        // The HUD tick runs every second, but kill counts usually do not.
+        // Skip detach/reappend work when the rendered values are unchanged.
+        const key = JSON.stringify([data.rank, data.totalKills, data.mobs]);
+        if (key === lastRenderKey) {
+            root.style.display = 'flex';
+            return;
+        }
+        lastRenderKey = key;
         summary.textContent = `☠ Rank ${Number.isFinite(data.rank) ? data.rank : 0}  •  ${formatNumber(data.totalKills)} kills`;
         rows.textContent = '';
         for (const mob of data.mobs) {
@@ -260,5 +271,6 @@
         enabled = false;
         root && root.remove();
         root = null;
+        lastRenderKey = null;
     });
 })();

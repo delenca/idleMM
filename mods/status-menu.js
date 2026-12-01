@@ -10,6 +10,7 @@
     let root = null;
     let content = null;
     let visible = false;
+    let lastRenderKey = null;
 
     function block(event) {
         event.stopPropagation();
@@ -52,11 +53,11 @@
         return toggles;
     }
 
-    function renderToggles() {
+    function renderToggles(toggles) {
         if (!content) {
             return;
         }
-        for (const { feature, checked } of collectToggles()) {
+        for (const { feature, checked } of toggles) {
             const row = document.createElement('div');
             Object.assign(row.style, {
                 display: 'flex',
@@ -125,16 +126,10 @@
         return sections;
     }
 
-    function render() {
-        if (!content) {
-            return;
-        }
-        content.textContent = '';
-        renderToggles();
-        const sections = collectSections();
+    function renderSections(sections, toggles) {
         if (!sections.length) {
             const empty = document.createElement('div');
-            empty.textContent = collectToggles().length ? 'No other active mods.' : 'No active mods.';
+            empty.textContent = toggles.length ? 'No other active mods.' : 'No active mods.';
             Object.assign(empty.style, { padding: '8px', color: '#9fb0d0' });
             content.appendChild(empty);
             return;
@@ -163,10 +158,32 @@
         }
     }
 
+    function render() {
+        if (!content) {
+            return;
+        }
+        const toggles = collectToggles();
+        const sections = collectSections();
+        // The F7 tick runs every second. Rebuilding the DOM only when a
+        // toggle or status line actually changes avoids needless layout work.
+        const key = JSON.stringify([
+            toggles.map(({ feature, checked }) => [feature.name || 'Feature', checked]),
+            sections,
+        ]);
+        if (key === lastRenderKey) {
+            return;
+        }
+        lastRenderKey = key;
+        content.textContent = '';
+        renderToggles(toggles);
+        renderSections(sections, toggles);
+    }
+
     function show() {
         visible = true;
         if (root) {
             root.style.display = 'flex';
+            lastRenderKey = null;
             render();
         }
     }

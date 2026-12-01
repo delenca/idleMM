@@ -26,6 +26,8 @@
     let vipBooksEnabled = false;
     let dropOriginal = null;
     let dropPatched = null;
+    let vipHolderKey = null;
+    let vipHolder = null;
 
     let prayerEnabled = false;
     let worshipOriginal = null;
@@ -106,18 +108,33 @@
         return (game && game[DROP_HOLDER_KEY]) || null;
     }
 
+    function readVipBookCount(holder) {
+        if (!holder || typeof holder._customBlock_Labb !== 'function') {
+            return null;
+        }
+        const count = Number(safeCall(holder._customBlock_Labb, ['VIPlibbooksowned', '0', 0, 0]));
+        return Number.isFinite(count) && count > 0 ? count : null;
+    }
+
     function getVipBookCount() {
         const game = api.getGame();
         if (!game) {
             return 7;
         }
+        if (vipHolderKey && game[vipHolderKey] === vipHolder) {
+            const cached = readVipBookCount(vipHolder);
+            if (cached !== null) {
+                return cached;
+            }
+            vipHolderKey = null;
+            vipHolder = null;
+        }
         for (const key of Object.keys(game)) {
-            const holder = game[key];
-            if (holder && typeof holder._customBlock_Labb === 'function') {
-                const count = Number(safeCall(holder._customBlock_Labb, ['VIPlibbooksowned', '0', 0, 0]));
-                if (Number.isFinite(count) && count > 0) {
-                    return count;
-                }
+            const count = readVipBookCount(game[key]);
+            if (count !== null) {
+                vipHolderKey = key;
+                vipHolder = game[key];
+                return count;
             }
         }
         return 7;
@@ -483,6 +500,8 @@
         restoreWorkbench();
         vipBooksEnabled = false;
         restoreVipBookPatch();
+        vipHolderKey = null;
+        vipHolder = null;
         prayerEnabled = false;
         restoreWorship();
         saltEnabled = false;

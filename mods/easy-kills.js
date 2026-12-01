@@ -50,16 +50,26 @@
                 continue;
             }
             rememberDefinition(definition);
-            values.MonsterHPTotal = 1;
-            if (Object.prototype.hasOwnProperty.call(values, 'MonsterHP')) {
+            let changed = false;
+            if (values.MonsterHPTotal !== 1) {
+                values.MonsterHPTotal = 1;
+                changed = true;
+            }
+            if (Object.prototype.hasOwnProperty.call(values, 'MonsterHP') && values.MonsterHP !== 1) {
                 values.MonsterHP = 1;
+                changed = true;
             }
             if (Array.isArray(values.Damages)) {
                 for (let i = 0; i < values.Damages.length; i++) {
-                    values.Damages[i] = 1;
+                    if (values.Damages[i] !== 1) {
+                        values.Damages[i] = 1;
+                        changed = true;
+                    }
                 }
             }
-            patched++;
+            if (changed) {
+                patched++;
+            }
         }
         return patched;
     }
@@ -99,7 +109,9 @@
                     if (!liveHpOriginals.has(i)) {
                         liveHpOriginals.set(i, hp[i]);
                     }
-                    hp[i] = 1;
+                    if (hp[i] !== 1) {
+                        hp[i] = 1;
+                    }
                 }
             }
         }
@@ -120,9 +132,15 @@
                     _MonsterHPtotal: behavior._MonsterHPtotal,
                     _MonsterHPtotal2: behavior._MonsterHPtotal2,
                 });
-                behavior._MonsterHPtot = 1;
-                behavior._MonsterHPtotal = 1;
-                behavior._MonsterHPtotal2 = 1;
+                if (behavior._MonsterHPtot !== 1) {
+                    behavior._MonsterHPtot = 1;
+                }
+                if (behavior._MonsterHPtotal !== 1) {
+                    behavior._MonsterHPtotal = 1;
+                }
+                if (behavior._MonsterHPtotal2 !== 1) {
+                    behavior._MonsterHPtotal2 = 1;
+                }
                 actors++;
             }
         }
