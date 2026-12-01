@@ -8,11 +8,16 @@
 
     const api = window.IdleonMod;
     const SUCCESS_RATE = 100;
+    const MYSTERY_FLAG = '__idleonModMysteryMaxPositive';
     let enabled = false;
     const originals = new Map();
 
     function getDefinitions() {
         return api.getItemDefs();
+    }
+
+    function setMysteryHook(value) {
+        window[MYSTERY_FLAG] = value;
     }
 
     function stoneEntries(definitions) {
@@ -77,18 +82,20 @@
 
     function enable() {
         enabled = true;
+        setMysteryHook(true);
         if (!apply()) {
             api.log('100% Upgrade Stone Success enabled; waiting for item definitions');
             return true;
         }
-        api.log('100% Upgrade Stone Success enabled: every upgrade stone rolls at 100%');
+        api.log('100% Upgrade Stone Success enabled: stones always succeed and Mystery stones roll max positive');
         return true;
     }
 
     function disable() {
         enabled = false;
+        setMysteryHook(false);
         restore();
-        api.log('100% Upgrade Stone Success disabled: original stone chances restored');
+        api.log('100% Upgrade Stone Success disabled: original stone chances and Mystery rolls restored');
         return true;
     }
 
@@ -108,9 +115,9 @@
         return `Sample ${entry[0]}: ${entry[1].Amount}%`;
     }
 
-    api.command('upgestones', toggle, 'make every upgrade stone succeed', { world: 'all' });
-    api.command('stone100', toggle, 'make every upgrade stone succeed', { world: 'all' });
-    api.menu('100% Upgrade Stone Success', toggle, 'all upgrade stones have a 100% success rate', { world: 'all' });
+    api.command('upgestones', toggle, 'make every upgrade stone succeed with max Mystery stat', { world: 'all' });
+    api.command('stone100', toggle, 'make every upgrade stone succeed with max Mystery stat', { world: 'all' });
+    api.menu('100% Upgrade Stone Success', toggle, 'all upgrade stones succeed; Mystery stones add max positive stat', { world: 'all' });
 
     api.feature({
         name: '100% Upgrade Stone Success',
@@ -122,6 +129,7 @@
             return [
                 `100% Upgrade Stone Success: ${enabled ? 'ON' : 'OFF'}`,
                 stones.length ? `${guaranteed} / ${stones.length} upgrade stones at 100%` : '',
+                `Mystery stones: ${enabled ? 'max positive stat' : 'default random roll'}`,
                 statusSample(),
                 'Toggle via F8 menu > 100% Upgrade Stone Success',
             ];
@@ -136,6 +144,7 @@
 
     api.onCleanup(() => {
         enabled = false;
+        delete window[MYSTERY_FLAG];
         restore();
     });
 })();

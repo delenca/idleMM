@@ -158,7 +158,7 @@ async function main() {
                 responseHeaders: headers,
                 body: Buffer.from(patched, 'utf8').toString('base64'),
             });
-            log('info', 'Patched N.js: window.__idleonGame exposed');
+            log('info', 'Patched N.js: __idleonGame and Mystery stone hook exposed');
         } catch (error) {
             log('error', 'N.js patch failed:', error.message);
             try {

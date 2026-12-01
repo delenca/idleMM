@@ -162,7 +162,7 @@ Free Pet Park pets are intentionally not included: purchases require a server re
 | Free Candy | `freecandy` | Time Candies skip time on every map and show the normal AFK gains screen; the 1-hour candy uses the configured duration (168 hours by default) |
 | Free Candy Hours | `freecandyhours` / `candyhours` | Sets how many hours the 1-hour Time Candy grants (default 168); also editable with the number input in the F8 menu |
 | Easy Kills | `easykills` | All enemy definitions have 1 HP and deal 1 damage on every map |
-| 100% Upgrade Stone Success | `upgestones` / `stone100` | Every upgrade stone has a 100% success rate on any equipment |
+| 100% Upgrade Stone Success | `upgestones` / `stone100` | Every upgrade stone has a 100% success rate, and Mystery stones always add their max positive stat |
 | Easy Guild Tasks | `guildtasks` | Every guild points claimboard task becomes “Defeat Monsters” and only needs 1 kill |
 | Crystal Mobs 100% Spawn | `crystalspawn` / `crystal` | Every `CrystalSpawn` / `CrystalSpawnCAP` roll returns success |
 | Free Guild Bonuses | `freeguild` / `guildbonuses` / `maxguild` | Every `GuildTasks[0]` bonus is kept at its `GuildBonuses` max rank locally |
@@ -171,7 +171,7 @@ Free Candy changes the local `TimeAway.Player` timer and consumes the candy loca
 
 Easy Kills rewrites monster HP/damage definitions live and keeps spawned monsters at 1 HP; the monster damage helper also returns 1. Existing HP and damage values are restored when you switch the toggle off or hot-reload the mod. Client-side only — the server may correct kills and drops. Implemented in `mods/easy-kills.js`.
 
-100% Upgrade Stone Success changes every `dStone` item definition's success chance to 100%, so weapon, armour, mystery, premium, and Tempest stones all succeed when applied to compatible equipment. It re-applies after item definitions reload and restores the original chances when you switch the toggle off. Upgrades are still client-side only. Implemented in `mods/upgrade-stones.js`.
+100% Upgrade Stone Success changes every `dStone` item definition's success chance to 100%, so weapon, armour, mystery, premium, and Tempest stones all succeed when applied to compatible equipment. It also forces Mystery stones to roll their full positive stat instead of a random positive or negative amount. It re-applies after item definitions reload and restores the original chances and Mystery rolls when you switch the toggle off. Upgrades are still client-side only. Implemented in `mods/upgrade-stones.js` with a small in-memory `N.js` hook applied by the launcher.
 
 Easy Guild Tasks replaces all nine claimboard task slots with “Defeat Monsters”, lowers the requirement to 1, and makes every kill advance every slot so one monster completes the whole board. It re-applies after a weekly task reroll and restores the original task list when you switch it off. Implemented in `mods/guild-tasks.js`.
 

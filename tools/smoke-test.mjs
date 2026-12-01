@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { patchGameScript } from '../src/cdp.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
@@ -119,6 +120,9 @@ const activeStatusNames = features
 const gatedStatusNames = features
     .filter((feature) => typeof feature.status === 'function' && typeof feature.active === 'function')
     .map((feature) => feature.name);
+const mysteryRoll = 's=c.randomInt(1,0|c.asNumber(a.engine.getGameAttribute("DummyList2")[1]))*Math.pow(-1,c.randomInt(1,2))';
+const patchedScriptSample = patchGameScript(`var Demo = {}; Demo.ApplicationMain = 1;\n${mysteryRoll}`);
+const repatchedScriptSample = patchGameScript(patchedScriptSample);
 const checks = [
     ['runtime exposed', !!api],
     ['features registered', api?.features.length >= 60],
@@ -161,7 +165,20 @@ const checks = [
     ['log buffer populated', api?.getLog().length > 0],
     ['engine reachable', api?.getEngine() === engine],
     ['gga reachable', !!api?.getGGA()],
+    ['N.js exposes game namespace', patchedScriptSample.includes('window.__idleonGame=Demo')],
+    ['N.js Mystery roll hook', patchedScriptSample.includes('window.__idleonModMysteryMaxPositive?(0|c.asNumber')],
+    ['N.js patch is idempotent', repatchedScriptSample === patchedScriptSample],
 ];
+
+const stoneToggle = api?.getCommands().get('stone100');
+const stoneFeature = features.find((feature) => feature.name === '100% Upgrade Stone Success');
+if (stoneToggle && stoneFeature) {
+    stoneToggle.handler();
+    const enabledFlag = window.__idleonModMysteryMaxPositive === true && stoneFeature.active(api) === true;
+    stoneToggle.handler();
+    const disabledFlag = window.__idleonModMysteryMaxPositive === false && stoneFeature.active(api) === false;
+    checks.push(['Mystery stone hook follows toggle', enabledFlag && disabledFlag]);
+}
 
 let closeRequests = 0;
 window.__idleonCloseRequest = () => {

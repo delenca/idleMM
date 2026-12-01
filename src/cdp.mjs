@@ -192,7 +192,26 @@ export function patchGameScript(source) {
     if (!pattern.test(source)) {
         throw new Error('Could not find the ApplicationMain hook in N.js');
     }
-    return source.replace(pattern, 'window.__idleonGame=$1;$&');
+
+    // The browser serves a minified N.js, so match the roll without depending
+    // on whitespace. An older launcher instance may already have patched the
+    // response; both replacements are idempotent so reusing CDP stays safe.
+    const mysteryRollPattern = /s\s*=\s*c\.randomInt\(1\s*,\s*0\s*\|\s*c\.asNumber\(a\.engine\.getGameAttribute\("DummyList2"\)\[1\]\)\)\s*\*\s*Math\.pow\(-1\s*,\s*c\.randomInt\(1\s*,\s*2\)\)/;
+    const mysteryMaxPattern = /s\s*=\s*window\.__idleonModMysteryMaxPositive\s*\?\s*\(0\s*\|\s*c\.asNumber\(a\.engine\.getGameAttribute\("DummyList2"\)\[1\]\)\)\s*:\s*c\.randomInt\(1\s*,\s*0\s*\|\s*c\.asNumber\(a\.engine\.getGameAttribute\("DummyList2"\)\[1\]\)\)\s*\*\s*Math\.pow\(-1\s*,\s*c\.randomInt\(1\s*,\s*2\)\)/;
+    const mysteryMaxRoll =
+        's=window.__idleonModMysteryMaxPositive?(0|c.asNumber(a.engine.getGameAttribute("DummyList2")[1])):' +
+        'c.randomInt(1,0|c.asNumber(a.engine.getGameAttribute("DummyList2")[1]))*Math.pow(-1,c.randomInt(1,2))';
+    let patched = source;
+    if (!mysteryMaxPattern.test(patched)) {
+        if (!mysteryRollPattern.test(patched)) {
+            throw new Error('Could not find the Mystery upgrade stone roll in N.js');
+        }
+        patched = patched.replace(mysteryRollPattern, mysteryMaxRoll);
+    }
+    if (!patched.includes('window.__idleonGame=')) {
+        patched = patched.replace(pattern, 'window.__idleonGame=$1;$&');
+    }
+    return patched;
 }
 
 export class CdpClient {

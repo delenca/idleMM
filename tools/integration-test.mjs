@@ -57,6 +57,16 @@ const probeExpression = `(() => ({
             .filter((feature) => typeof feature.status === 'function' && (typeof feature.active !== 'function' || feature.active(window.IdleonMod) !== false))
             .map((feature) => feature.name)
         : [],
+    activeFeatures: window.IdleonMod
+        ? window.IdleonMod.features
+            .filter((feature) => typeof feature.active === 'function' && feature.active(window.IdleonMod))
+            .map((feature) => feature.name)
+        : [],
+    statusFeatures: window.IdleonMod
+        ? window.IdleonMod.features
+            .filter((feature) => typeof feature.status === 'function')
+            .map((feature) => feature.name)
+        : [],
 }))()`;
 
 async function probeAll() {
@@ -136,6 +146,7 @@ async function main() {
         ['engine reachable', !!gameState?.engine],
         ['game attributes reachable', !!gameState?.gga],
         ['features registered', gameState?.features >= 60],
+        ['mystery stone hook patched', output.includes('Mystery stone hook')],
         ['no standalone panels', gameState?.modPanels === 0],
         ['console overlay present', !!gameState?.consoleRoot],
         ['map browser overlay present', !!gameState?.mapBrowserRoot],
@@ -145,7 +156,10 @@ async function main() {
         ['skill levels overlay present', !!gameState?.skillLevelsRoot],
         ['inventory editor present', !!gameState?.inventoryRoot],
         ['submenus have Back buttons', gameState?.backButtons === 4],
-        ['no active status sections', (gameState?.activeStatus || []).length === 0],
+        ['status sections match active toggles',
+            JSON.stringify(gameState?.activeStatus || []) === JSON.stringify(
+                (gameState?.statusFeatures || []).filter((name) => (gameState?.activeFeatures || []).includes(name))
+            )],
         ['current world detected', !!gameState?.currentWorld],
         ['menu items registered', ['Teleport', 'Give Item', 'Skill / Class Levels', 'Inventory Editor', 'Double Money', 'Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free W7 Map Upgrades', 'Free Candy', 'Free Candy Hours', 'Easy Kills', '100% Upgrade Stone Success', 'Easy Guild Tasks', 'Crystal Mobs 100% Spawn', 'Giant Monsters Always Spawn', 'W3 Death Note HUD', 'Free Arcade Gold Ball Shop', 'Dungeon Star Talents Max Rank', 'Free Vault Upgrades', 'Free Codex Upgrades', 'Free Orion Upgrades', 'Free Roo Upgrades', 'Free Poppy Upgrades', 'Free Bubba Upgrades', 'Free Spelunking Upgrades', 'Free Guild Bonuses'].every((name) => (gameState?.menuItems || []).includes(name))],
         ['world-scoped menu filtering',
