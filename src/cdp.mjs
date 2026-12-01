@@ -110,9 +110,9 @@ export function isGameRunning() {
         return false;
     }
     try {
-        // Exclude this process: in portable mode the launcher itself runs from
-        // LegendsOfIdleon.exe (ELECTRON_RUN_AS_NODE), so it would otherwise
-        // look like an already-running game.
+        // Only "Running" rows count. The portable launcher itself runs from
+        // LegendsOfIdleon.exe (ELECTRON_RUN_AS_NODE) and stale/zombie game
+        // processes report "Unknown"; neither should block a fresh launch.
         const output = execFileSync(
             'tasklist',
             [
@@ -120,13 +120,17 @@ export function isGameRunning() {
                 `IMAGENAME eq ${GAME_IMAGE_NAME}`,
                 '/FI',
                 `PID ne ${process.pid}`,
+                '/V',
                 '/FO',
                 'CSV',
                 '/NH',
             ],
             { encoding: 'utf8', windowsHide: true }
         );
-        return new RegExp(GAME_IMAGE_NAME.replace('.', '\\.'), 'i').test(output);
+        return output
+            .split(/\r?\n/)
+            .map((line) => line.match(/"([^"]*)"/g) || [])
+            .some((columns) => /^running$/i.test((columns[5] || '').replace(/^"|"$/g, '')));
     } catch {
         return false;
     }
@@ -136,7 +140,7 @@ export async function startGame(config, log = () => {}) {
     try {
         await waitForCdp(config.cdpPort, 1500);
         log('info', 'Reusing an existing CDP-enabled game session');
-        return;
+        return null;
     } catch {
         // Not running with debugging enabled; launch below.
     }
@@ -158,6 +162,7 @@ export async function startGame(config, log = () => {}) {
     );
     child.on('error', (error) => log('error', 'Game launch failed:', error.message));
     child.unref();
+    return child;
 }
 
 export function patchGameScript(source) {

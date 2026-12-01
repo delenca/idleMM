@@ -25,7 +25,7 @@ Double-click **`Attach.bat`** (or run `node launcher.mjs --attach`) to attach wi
 
 This folder is portable: copy it anywhere, keep `N.js` out of the copy if you like, and double-click `Launch.bat`.
 
-Close IdleOn fully before a fresh launch — the debugging flag can only be applied at process start. The launcher reloads the game page once so the patched `N.js` is definitely used (disable with `reloadOnStart: false`).
+Close IdleOn fully before a fresh launch — the debugging flag can only be applied at process start. The launcher reloads the game page once so the patched `N.js` is definitely used (disable with `reloadOnStart: false`). When you close the game window, the launcher exits with it, so no hidden launcher process is left behind.
 
 Press **F7** to open the mod status menu. It lists modular toggles and sections for mods that are currently active; no separate top-left status boxes are shown.
 

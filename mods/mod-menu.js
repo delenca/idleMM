@@ -15,7 +15,8 @@
     let visible = false;
     let geometry = null;
     let activePointerCleanup = null;
-    let pointerInsideList = false;
+    let pointerInsideMenu = false;
+    let lastRenderKey = null;
     const GEOMETRY_KEY = 'idleon-mod-menu-geometry';
     const COLLAPSED_KEY = 'idleon-mod-menu-collapsed';
     const collapsedGroups = new Set();
@@ -448,13 +449,43 @@
         return row;
     }
 
+    function renderKey(items, current) {
+        const collapsed = [...collapsedGroups].sort();
+        const rows = items.map((item) => {
+            const feature = toggleFeatureFor(item);
+            let value = null;
+            try {
+                value = typeof item.getValue === 'function' ? item.getValue() : null;
+            } catch {
+                value = null;
+            }
+            return [
+                item.name,
+                item.control || '',
+                item.worlds !== undefined ? item.worlds : item.world !== undefined ? item.world : null,
+                feature ? isChecked(feature) : null,
+                value,
+            ];
+        });
+        return JSON.stringify([searchText, current, collapsed, rows]);
+    }
+
     function render() {
         if (!list) {
             return;
         }
         const scrollTop = Number(list.scrollTop) || 0;
-        list.textContent = '';
         const items = api.getMenu ? api.getMenu() : [];
+        const current = api.getCurrentWorld ? api.getCurrentWorld() : null;
+        // Refresh at most when something actually changed. Rebuilding hundreds
+        // of rows every tick made clicks (including the close button) feel
+        // laggy while the game loop was busy.
+        const key = renderKey(items, current);
+        if (key === lastRenderKey) {
+            return;
+        }
+        lastRenderKey = key;
+        list.textContent = '';
         if (!items.length) {
             const empty = document.createElement('div');
             empty.textContent = 'No menu items registered.';
@@ -484,7 +515,6 @@
             return;
         }
 
-        const current = api.getCurrentWorld ? api.getCurrentWorld() : null;
         const collapsible = !searchText;
         let rowIndex = 0;
         for (const group of orderedGroups) {
@@ -553,8 +583,58 @@
         }
     }
 
+    function swallowPointerEvents() {
+        let done = false;
+        const swallow = (event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            if (event.type === 'click') {
+                cleanup();
+            }
+        };
+        const cleanup = () => {
+            if (done) {
+                return;
+            }
+            done = true;
+            clearTimeout(timer);
+            window.removeEventListener('pointerup', swallow, true);
+            window.removeEventListener('mouseup', swallow, true);
+            window.removeEventListener('mousedown', swallow, true);
+            window.removeEventListener('click', swallow, true);
+        };
+        window.addEventListener('pointerup', swallow, true);
+        window.addEventListener('mouseup', swallow, true);
+        window.addEventListener('mousedown', swallow, true);
+        window.addEventListener('click', swallow, true);
+        const timer = setTimeout(cleanup, 500);
+    }
+
+    function hideFromPointer(event) {
+        if (!visible) {
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
+            return;
+        }
+        if (event) {
+            event.stopPropagation();
+            event.preventDefault();
+        }
+        // The menu disappears on press instead of waiting for the full
+        // click cycle, so it feels immediate even when the game loop is busy.
+        // Swallow the matching mouseup/click so the game does not receive a
+        // stray input where the menu used to be.
+        if (!event || event.type === 'pointerdown' || event.type === 'mousedown') {
+            swallowPointerEvents();
+        }
+        hide();
+    }
+
     function hide() {
         visible = false;
+        pointerInsideMenu = false;
         if (root) {
             root.style.display = 'none';
         }
@@ -638,24 +718,36 @@
 
         const close = document.createElement('span');
         close.textContent = '×';
+        close.title = 'Close (Esc or F8)';
         Object.assign(close.style, {
-            width: '22px',
-            height: '22px',
+            width: '26px',
+            height: '26px',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#9fb0d0',
-            background: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid rgba(140, 180, 255, 0.2)',
+            flexShrink: '0',
+            color: '#cfdcff',
+            background: 'rgba(255, 255, 255, 0.07)',
+            border: '1px solid rgba(140, 180, 255, 0.3)',
             borderRadius: '5px',
-            fontSize: '17px',
+            fontSize: '19px',
             lineHeight: '1',
             cursor: 'pointer',
         });
+        close.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) {
+                return;
+            }
+            hideFromPointer(event);
+        });
+        close.addEventListener('mousedown', (event) => {
+            if (event.button !== 0) {
+                return;
+            }
+            hideFromPointer(event);
+        });
         close.addEventListener('click', (event) => {
-            event.stopPropagation();
-            event.preventDefault();
-            hide();
+            hideFromPointer(event);
         });
         stopInputEvents(close);
 
@@ -699,12 +791,6 @@
             overflowY: 'auto',
             scrollbarWidth: 'thin',
         });
-        list.addEventListener('mouseenter', () => {
-            pointerInsideList = true;
-        });
-        list.addEventListener('mouseleave', () => {
-            pointerInsideList = false;
-        });
 
         const footer = document.createElement('div');
         Object.assign(footer.style, {
@@ -736,6 +822,13 @@
 
         root.append(top, list, footer, resize);
         (document.body || document.documentElement).appendChild(root);
+
+        root.addEventListener('mouseenter', () => {
+            pointerInsideMenu = true;
+        });
+        root.addEventListener('mouseleave', () => {
+            pointerInsideMenu = false;
+        });
 
         for (const type of ['mousedown', 'mouseup', 'click', 'wheel']) {
             root.addEventListener(type, block);
@@ -779,10 +872,11 @@
     });
 
     api.onTick(() => {
-        // Rebuilding the list while the pointer is over it can swallow a click
-        // (the pressed element is replaced before mouseup). Only refresh when
-        // the pointer is elsewhere.
-        if (visible && !pointerInsideList) {
+        // Rebuilding rows while the pointer is over the menu can swallow a
+        // click (the pressed element is replaced before mouseup), so refresh
+        // only when the pointer is elsewhere. render() also skips unchanged
+        // state, so a still menu does no DOM work.
+        if (visible && !pointerInsideMenu) {
             render();
         }
     }, 1000);

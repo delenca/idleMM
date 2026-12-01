@@ -23,8 +23,22 @@ function makeElement(tag = 'div') {
         remove() {
             this.removed = true;
         },
-        addEventListener() {},
-        removeEventListener() {},
+        _listeners: new Map(),
+        addEventListener(type, fn) {
+            if (!this._listeners.has(type)) {
+                this._listeners.set(type, new Set());
+            }
+            this._listeners.get(type).add(fn);
+        },
+        removeEventListener(type, fn) {
+            this._listeners.get(type)?.delete(fn);
+        },
+        dispatchEvent(event) {
+            for (const fn of this._listeners.get(event.type) || []) {
+                fn(event);
+            }
+            return true;
+        },
         setAttribute() {},
         getAttribute() {
             return null;
@@ -227,6 +241,27 @@ for (const keyup of listeners.get('keyup') || []) {
 }
 checks.push(['open menus block movement keydown', visibleKeyDownStops > 0]);
 checks.push(['open menus do not swallow keyup', visibleKeyupStops === 0]);
+
+function descendants(element) {
+    const found = [];
+    for (const child of element.children || []) {
+        found.push(child, ...descendants(child));
+    }
+    return found;
+}
+const closeButton = descendants(modMenu || {}).find((element) => element.textContent === '×');
+let closeStops = 0;
+if (closeButton) {
+    closeButton.dispatchEvent({
+        type: 'pointerdown',
+        button: 0,
+        stopPropagation() {
+            closeStops++;
+        },
+        preventDefault() {},
+    });
+}
+checks.push(['mod menu close button hides immediately', !!closeButton && modMenu?.style.display === 'none' && closeStops > 0]);
 
 api?.dispose();
 checks.push(['dispose removes overlays', body.children.every((element) => element.removed === true)]);

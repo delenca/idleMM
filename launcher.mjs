@@ -43,8 +43,14 @@ function isIgnorableGameNoise(text) {
 }
 
 async function main() {
-    if (!attachOnly) {
-        await startGame(config, log);
+    const gameChild = attachOnly ? null : await startGame(config, log);
+    if (gameChild) {
+        // Closing the game should also release the hidden portable launcher
+        // process instead of leaving it in the background.
+        gameChild.once('exit', () => {
+            log('info', 'Game closed; stopping launcher');
+            process.exit(0);
+        });
     }
 
     await waitForCdp(config.cdpPort, config.startTimeoutMs, log);
