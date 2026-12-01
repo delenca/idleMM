@@ -13,6 +13,7 @@
     "inspect": "node tools/inspect.mjs",
     "console": "node tools/console.mjs",
     "test": "node tools/smoke-test.mjs",
-    "check:patch": "node tools/check-patch.mjs"
+    "check:patch": "node tools/check-patch.mjs",
+    "build:exe": "node tools/build-exe.mjs"
   }
 }

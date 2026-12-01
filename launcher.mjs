@@ -18,6 +18,26 @@ const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'
 const log = makeLogger(config.logLevel);
 const attachOnly = process.argv.includes('--attach');
 
+// The single-file build still points at this machine's original path, but the
+// game is normally installed in a standard Steam folder. Prefer a path that
+// actually exists so the portable EXE works without editing config.json.
+function resolveGameExePath() {
+    const steamFolder = 'Steam\\steamapps\\common\\Legends of Idleon\\LegendsOfIdleon.exe';
+    const candidates = [
+        config.gameExePath,
+        process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], steamFolder),
+        process.env.ProgramFiles && path.join(process.env.ProgramFiles, steamFolder),
+        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, steamFolder),
+        'D:\\SteamLibrary\\steamapps\\common\\Legends of Idleon\\LegendsOfIdleon.exe',
+    ];
+    return candidates.find((candidate) => candidate && fs.existsSync(candidate)) || config.gameExePath;
+}
+
+const resolvedConfig = { ...config, gameExePath: resolveGameExePath() };
+if (resolvedConfig.gameExePath !== config.gameExePath) {
+    log('info', `Found game at ${resolvedConfig.gameExePath}`);
+}
+
 // Holding Shift while launching is the opt-in to auto-open the F8 menu. The
 // key may already be down before the game page exists, so read the physical
 // modifier state here and pass it into the injected bundle.
@@ -75,7 +95,7 @@ function isIgnorableGameNoise(text) {
 }
 
 async function main() {
-    const gameChild = attachOnly ? null : await startGame(config, log);
+    const gameChild = attachOnly ? null : await startGame(resolvedConfig, log);
     if (gameChild) {
         // Closing the game should also release the hidden portable launcher
         // process instead of leaving it in the background.

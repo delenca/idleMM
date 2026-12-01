@@ -25,6 +25,10 @@ Double-click **`Attach.bat`** (or run `node launcher.mjs --attach`) to attach wi
 
 This folder is portable: copy it anywhere, keep `N.js` out of the copy if you like, and double-click `Launch.bat`.
 
+## Single-file EXE
+
+Run `npm run build:exe` (or `node tools/build-exe.mjs`) to create **`IdleOnMod.exe`** in this folder. The EXE contains the launcher, all feature files, and `config.json` in one self-extracting Windows package. Double-clicking it extracts to a temporary folder and starts the mods exactly like `Launch.bat`; it uses an installed Node.js when available and otherwise falls back to the Node runtime bundled with the game. No game files are modified.
+
 Close IdleOn fully before a fresh launch — the debugging flag can only be applied at process start. The launcher reloads the game page once so the patched `N.js` is definitely used (disable with `reloadOnStart: false`). Clicking the game's title-bar **X** now reliably closes the game process through the launcher (the game's own close handler can be ignored in some sessions), and the launcher exits with it, so no hidden launcher process is left behind.
 
 Press **F7** to open the mod status menu. It lists modular toggles and sections for mods that are currently active; no separate top-left status boxes are shown.
