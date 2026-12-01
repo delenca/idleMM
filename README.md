@@ -4,12 +4,14 @@ A zero-dependency (no `npm install` required) starter kit for making mods for th
 
 ## Requirements
 
-- Windows with Steam + Legends of Idleon installed (path in `config.json`)
+- Windows with Steam + Legends of Idleon installed
 - Node.js is **optional**: `Launch.bat` uses it when present, and otherwise runs the launcher on the Node runtime bundled with the game
 
 ## Quick start
 
 Double-click **`Launch.bat`**. It starts IdleOn with the mods, or attaches if the game is already running with debugging enabled.
+
+On first launch, the launcher asks you to locate `LegendsOfIdleon.exe` and saves the choice to `config.json` (or to your user config for the single-file EXE). Standard Steam install folders are detected automatically, so the dialog only appears when the game is somewhere else.
 
 No Node.js installation is needed — if `node` is not found, the batch file runs `launcher.mjs` through the game's own Electron runtime (`LegendsOfIdleon.exe` with `ELECTRON_RUN_AS_NODE=1`). The launcher removes that flag before starting the game window.
 
@@ -27,7 +29,7 @@ This folder is portable: copy it anywhere, keep `N.js` out of the copy if you li
 
 ## Single-file EXE
 
-Run `npm run build:exe` (or `node tools/build-exe.mjs`) to create **`IdleOnMod.exe`** in this folder. The EXE contains the launcher, all feature files, and `config.json` in one self-extracting Windows package. Double-clicking it extracts to a temporary folder and starts the mods exactly like `Launch.bat`; it uses an installed Node.js when available and otherwise falls back to the Node runtime bundled with the game. No game files are modified.
+Run `npm run build:exe` (or `node tools/build-exe.mjs`) to create **`IdleOnMod.exe`** in this folder. The EXE contains the launcher, all feature files, and a default `config.json` in one self-extracting Windows package. Double-clicking it extracts to a temporary folder and starts the mods exactly like `Launch.bat`; it uses an installed Node.js when available and otherwise falls back to the Node runtime bundled with the game. The first-run game-location choice is stored in `%LOCALAPPDATA%\IdleOnMod\config.json`, so later EXE launches do not ask again. No game files are modified.
 
 Close IdleOn fully before a fresh launch — the debugging flag can only be applied at process start. The launcher reloads the game page once so the patched `N.js` is definitely used (disable with `reloadOnStart: false`). Clicking the game's title-bar **X** now reliably closes the game process through the launcher (the game's own close handler can be ignored in some sessions), and the launcher exits with it, so no hidden launcher process is left behind.
 

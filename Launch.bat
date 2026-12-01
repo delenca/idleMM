@@ -15,9 +15,9 @@ if defined NODE goto use_node
 rem Portable fallback: run the launcher on the Node runtime bundled with the game.
 set "GAME="
 for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "try { (Get-Content -Raw -LiteralPath 'config.json' | ConvertFrom-Json).gameExePath } catch { exit 1 }"`) do set "GAME=%%P"
+if not defined GAME for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "try { (Get-Content -Raw -LiteralPath (Join-Path $env:LOCALAPPDATA 'IdleOnMod\config.json') | ConvertFrom-Json).gameExePath } catch { exit 1 }"`) do set "GAME=%%P"
 if not defined GAME if exist "%ProgramFiles(x86)%\Steam\steamapps\common\Legends of Idleon\LegendsOfIdleon.exe" set "GAME=%ProgramFiles(x86)%\Steam\steamapps\common\Legends of Idleon\LegendsOfIdleon.exe"
 if not defined GAME if exist "%ProgramFiles%\Steam\steamapps\common\Legends of Idleon\LegendsOfIdleon.exe" set "GAME=%ProgramFiles%\Steam\steamapps\common\Legends of Idleon\LegendsOfIdleon.exe"
-if not defined GAME if exist "D:\SteamLibrary\steamapps\common\Legends of Idleon\LegendsOfIdleon.exe" set "GAME=D:\SteamLibrary\steamapps\common\Legends of Idleon\LegendsOfIdleon.exe"
 
 if not defined GAME goto no_game
 
@@ -41,8 +41,7 @@ goto finished
 
 :no_game
 echo LegendsOfIdleon.exe could not be found.
-echo Install the game, or set the correct gameExePath in config.json.
-echo Node.js 22+ (https://nodejs.org/) can also run the launcher directly.
+echo Install Node.js 22+ (https://nodejs.org/) so the launcher can ask you to locate the game.
 echo.
 pause
 exit /b 1

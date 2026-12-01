@@ -1,5 +1,6 @@
 import { execFileSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -18,24 +19,96 @@ const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'
 const log = makeLogger(config.logLevel);
 const attachOnly = process.argv.includes('--attach');
 
-// The single-file build still points at this machine's original path, but the
-// game is normally installed in a standard Steam folder. Prefer a path that
-// actually exists so the portable EXE works without editing config.json.
+// The choice from the first-run dialog is stored outside the extracted EXE so
+// it survives rebuilds. A source checkout also writes it back to config.json.
+const userConfigPath = path.join(process.env.LOCALAPPDATA || os.homedir(), 'IdleOnMod', 'config.json');
+
+function readJson(filePath) {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveGameExePath(gamePath) {
+    const sourceCheckout = fs.existsSync(path.join(root, 'package.json')) && fs.existsSync(path.join(root, 'README.md'));
+    const targets = [userConfigPath];
+    if (sourceCheckout) {
+        targets.unshift(path.join(root, 'config.json'));
+    }
+    for (const target of targets) {
+        try {
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            const existing = readJson(target);
+            fs.writeFileSync(target, `${JSON.stringify({ ...existing, gameExePath: gamePath }, null, 2)}\n`);
+        } catch (error) {
+            log('warn', `Could not save game path to ${target}: ${error.message}`);
+        }
+    }
+}
+
+function promptForGameExe() {
+    if (process.platform !== 'win32') {
+        return null;
+    }
+    const script = [
+        'Add-Type -AssemblyName System.Windows.Forms',
+        '$dialog = New-Object System.Windows.Forms.OpenFileDialog',
+        "$dialog.Title = 'Locate LegendsOfIdleon.exe'",
+        "$dialog.Filter = 'Legends of Idleon (LegendsOfIdleon.exe)|LegendsOfIdleon.exe'",
+        '$dialog.CheckFileExists = $true',
+        'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($dialog.FileName) }',
+    ].join('; ');
+    try {
+        const value = execFileSync('powershell', ['-NoProfile', '-Sta', '-Command', script], {
+            encoding: 'utf8',
+            timeout: 300000,
+            windowsHide: false,
+        }).trim();
+        return value && fs.existsSync(value) ? value : null;
+    } catch (error) {
+        log('warn', `Game location prompt was cancelled or failed: ${error.message}`);
+        return null;
+    }
+}
+
 function resolveGameExePath() {
     const steamFolder = 'Steam\\steamapps\\common\\Legends of Idleon\\LegendsOfIdleon.exe';
+    const userConfig = readJson(userConfigPath);
     const candidates = [
         config.gameExePath,
+        userConfig.gameExePath,
         process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], steamFolder),
         process.env.ProgramFiles && path.join(process.env.ProgramFiles, steamFolder),
         process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, steamFolder),
-        'D:\\SteamLibrary\\steamapps\\common\\Legends of Idleon\\LegendsOfIdleon.exe',
     ];
-    return candidates.find((candidate) => candidate && fs.existsSync(candidate)) || config.gameExePath;
+    const found = candidates.find((candidate) => candidate && fs.existsSync(candidate));
+    if (found) {
+        return found;
+    }
+    if (attachOnly) {
+        return config.gameExePath || userConfig.gameExePath || '';
+    }
+    log('info', 'Game path is not configured; choose LegendsOfIdleon.exe');
+    const picked = promptForGameExe();
+    if (!picked) {
+        throw new Error('No Legends of Idleon executable was selected');
+    }
+    saveGameExePath(picked);
+    return picked;
 }
 
-const resolvedConfig = { ...config, gameExePath: resolveGameExePath() };
+let resolvedConfig;
+try {
+    resolvedConfig = { ...config, gameExePath: resolveGameExePath() };
+} catch (error) {
+    log('error', error.message);
+    process.exit(1);
+}
 if (resolvedConfig.gameExePath !== config.gameExePath) {
-    log('info', `Found game at ${resolvedConfig.gameExePath}`);
+    log('info', `Game path: ${resolvedConfig.gameExePath}`);
 }
 
 // Holding Shift while launching is the opt-in to auto-open the F8 menu. The

@@ -1,5 +1,5 @@
 {
-  "gameExePath": "D:\\SteamLibrary\\steamapps\\common\\Legends of Idleon\\LegendsOfIdleon.exe",
+  "gameExePath": "",
   "cdpPort": 9222,
   "attachOnly": false,
   "reloadOnStart": true,
