@@ -171,6 +171,44 @@
         }
     }
 
+    function hookAppCloseButton() {
+        if ((window.top && window.top !== window) || window.__idleonCloseHooked) {
+            return;
+        }
+        const topWindow = window.top || window;
+        const topDocument = topWindow.document;
+        if (!topDocument || !topDocument.addEventListener) {
+            return;
+        }
+        window.__idleonCloseHooked = true;
+        const onClick = (event) => {
+            const target = event.target;
+            const button = target && target.closest ? target.closest('.closeButton') : null;
+            if (!button) {
+                return;
+            }
+            // The game's frameless window ignores WM_CLOSE/Browser.close in
+            // this session. Ask the launcher to close the process directly.
+            try {
+                if (typeof topWindow.__idleonCloseRequest === 'function') {
+                    topWindow.__idleonCloseRequest();
+                }
+            } catch {
+                // Fall back to the console marker below.
+            }
+            try {
+                console.log('[idleon-mod] close requested');
+            } catch {
+                // Ignore console failures.
+            }
+        };
+        topDocument.addEventListener('click', onClick, true);
+        api.onCleanup(() => {
+            topDocument.removeEventListener('click', onClick, true);
+            window.__idleonCloseHooked = false;
+        });
+    }
+
     function applyGeometry() {
         if (!root || !geometry) {
             return;
@@ -926,6 +964,7 @@
         }, 50);
         api.onCleanup(() => clearInterval(timer));
     }
+    hookAppCloseButton();
     startLoadShiftTracking();
     loadCollapsed();
     buildWhenReady();

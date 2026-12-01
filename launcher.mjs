@@ -5,8 +5,10 @@ import { fileURLToPath } from 'url';
 import {
     CdpClient,
     findGamePage,
+    findGamePid,
     makeLogger,
     patchGameScript,
+    sleep,
     startGame,
     waitForCdp,
 } from './src/cdp.mjs';
@@ -83,12 +85,48 @@ async function main() {
         });
     }
 
+    let closingGame = false;
+    async function closeGameProcess(reason) {
+        if (closingGame) {
+            return;
+        }
+        closingGame = true;
+        const pid = (gameChild && gameChild.pid) || findGamePid(config.cdpPort);
+        if (!pid) {
+            log('warn', 'Close requested, but the game process was not found');
+            closingGame = false;
+            return;
+        }
+        log('info', `${reason}; closing game process ${pid}`);
+        try {
+            execFileSync('taskkill', ['/PID', String(pid), '/F'], { stdio: 'ignore', windowsHide: true });
+        } catch {
+            try {
+                process.kill(pid);
+            } catch {
+                // Already gone.
+            }
+        }
+        await sleep(500);
+        process.exit(0);
+    }
+
     await waitForCdp(config.cdpPort, config.startTimeoutMs, log);
     const page = await findGamePage(config.cdpPort, config.pageTimeoutMs, log);
     const client = new CdpClient(page.webSocketDebuggerUrl);
     await client.connect();
 
     await client.send('Runtime.enable');
+    try {
+        await client.send('Runtime.addBinding', { name: '__idleonCloseRequest' });
+        client.on('Runtime.bindingCalled', (event) => {
+            if (event.name === '__idleonCloseRequest') {
+                closeGameProcess('Close button pressed');
+            }
+        });
+    } catch {
+        // Older CDP builds use the console fallback below.
+    }
     await client.send('Page.enable');
     await client.send('Network.enable');
     await client.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -140,6 +178,10 @@ async function main() {
             .map((argument) => argument.value ?? argument.description ?? argument.type)
             .join(' ');
         if (isIgnorableGameNoise(text)) {
+            return;
+        }
+        if (text.includes('[idleon-mod] close requested')) {
+            closeGameProcess('Close button pressed');
             return;
         }
         if (text.includes('[idleon-mod]')) {

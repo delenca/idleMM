@@ -136,6 +136,28 @@ export function isGameRunning() {
     }
 }
 
+export function findGamePid(port) {
+    if (process.platform !== 'win32') {
+        return null;
+    }
+    try {
+        const output = execFileSync(
+            'powershell',
+            [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                `$p = Get-CimInstance Win32_Process -Filter "Name='${GAME_IMAGE_NAME}'" | Where-Object { $_.CommandLine -like '*--remote-debugging-port=${port}*' -and $_.CommandLine -notlike '*--type=*' } | Select-Object -First 1; if ($p) { $p.ProcessId }`,
+            ],
+            { encoding: 'utf8', timeout: 3000, windowsHide: true }
+        ).trim();
+        const pid = Number(output);
+        return Number.isFinite(pid) && pid > 0 ? pid : null;
+    } catch {
+        return null;
+    }
+}
+
 export async function startGame(config, log = () => {}) {
     try {
         await waitForCdp(config.cdpPort, 1500);

@@ -61,12 +61,25 @@ function makeElement(tag = 'div') {
 }
 
 const body = makeElement('body');
+const documentListeners = new Map();
 const document = {
     createElement: makeElement,
     body,
     documentElement: body,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+        if (!documentListeners.has(type)) {
+            documentListeners.set(type, new Set());
+        }
+        documentListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+        documentListeners.get(type)?.delete(fn);
+    },
+    dispatch(type, event) {
+        for (const fn of documentListeners.get(type) || []) {
+            fn(event);
+        }
+    },
 };
 const listeners = new Map();
 const engine = {
@@ -76,6 +89,7 @@ const engine = {
 };
 const window = {
     __idleonGame: { 'com.stencyl.Engine': { engine } },
+    document,
     addEventListener(type, fn) {
         if (!listeners.has(type)) listeners.set(type, new Set());
         listeners.get(type).add(fn);
@@ -148,6 +162,15 @@ const checks = [
     ['engine reachable', api?.getEngine() === engine],
     ['gga reachable', !!api?.getGGA()],
 ];
+
+let closeRequests = 0;
+window.__idleonCloseRequest = () => {
+    closeRequests++;
+};
+const appCloseButton = { closest: (selector) => (selector === '.closeButton' ? appCloseButton : null) };
+document.dispatch('click', { target: { closest: () => null } });
+document.dispatch('click', { target: appCloseButton });
+checks.push(['app close button asks launcher to close', closeRequests === 1 && logs.includes('[idleon-mod] close requested')]);
 
 let hiddenKeyupStops = 0;
 const hiddenKeyupEvent = {
