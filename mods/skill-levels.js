@@ -374,21 +374,29 @@
         });
         const headerText = document.createElement('div');
         headerText.textContent = 'Skill / Class Levels';
-        const closeButton = document.createElement('div');
-        closeButton.textContent = '\u00d7';
-        Object.assign(closeButton.style, {
-            cursor: 'pointer',
-            fontSize: '16px',
-            lineHeight: '1',
+        const backButton = document.createElement('div');
+        backButton.textContent = '‹ Back';
+        backButton.title = 'Back to mod menu (F8)';
+        Object.assign(backButton.style, {
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '2px 9px',
             color: '#9fb0d0',
-            padding: '0 4px',
+            background: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(140, 180, 255, 0.2)',
+            borderRadius: '5px',
+            fontSize: '11px',
+            fontWeight: 'bold',
+            lineHeight: '1.4',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
         });
-        closeButton.title = 'Close (Esc)';
-        closeButton.addEventListener('click', (event) => {
+        backButton.addEventListener('click', (event) => {
             event.stopPropagation();
-            hide();
+            api.showMainMenu();
         });
-        header.append(headerText, closeButton);
+        header.append(headerText, backButton);
 
         const searchWrap = document.createElement('div');
         Object.assign(searchWrap.style, { padding: '8px 12px', borderBottom: '1px solid rgba(140, 180, 255, 0.15)' });

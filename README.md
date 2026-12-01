@@ -48,7 +48,7 @@ Map names support flexible matching — underscores and spaces are equivalent, a
 
 Teleportation uses the game's own `_customBlock_Teleport` function from `scripts.ActorEvents_189`, so it performs the same cleanup and scene transition as the in-game teleport system.
 
-**Mod menu & map browser:** press **F8** to open the mod menu. It uses a larger, searchable layout with every setting grouped by world; type in the search box to filter by name, description, or world, then click anywhere on a row (the tickbox or the white label text) to toggle a setting or open a tool. Numeric settings use their input field instead. Drag the **title bar** to move the menu, or drag the **lower-right corner** to resize it; the size and position are remembered for the next time you open it. Select **Teleport** to open a clickable list of all maps — type in the filter box to narrow it down, then click a map to teleport there. Pressing **F8 while a submenu is open** closes that submenu and brings the mod menu back instead of stacking a second window. **Double Money** runs in place and leaves the menu open, so it can be clicked repeatedly. **Esc**, the **×** button, or F8 closes the windows. The menu is in `mods/mod-menu.js` and the map list is in `mods/map-browser.js`. Closed overlays do not swallow keyup/keypress events, so opening a menu while holding a movement key will not leave your character walking nonstop.
+**Mod menu & map browser:** press **F8** to open the mod menu. It uses a larger, searchable layout with every setting grouped by world; type in the search box to filter by name, description, or world, then click anywhere on a row (the tickbox or the white label text) to toggle a setting or open a tool. Numeric settings use their input field instead. Drag the **title bar** to move the menu, or drag the **lower-right corner** to resize it; the size and position are remembered for the next time you open it. Select **Teleport** to open a clickable list of all maps — type in the filter box to narrow it down, then click a map to teleport there. Pressing **F8 while a submenu is open** closes that submenu and brings the mod menu back instead of stacking a second window. **Double Money** runs in place and leaves the menu open, so it can be clicked repeatedly. **Esc**, the **×** button, or F8 closes the windows. Submenus (**Teleport**, **Give Item**, **Skill / Class Levels**, **Inventory Editor**) have a **‹ Back** button that closes the submenu and returns to the mod menu. Enabled toggles are remembered in `localStorage` (`idleon-mod-enabled-toggles`) and switched back on automatically after a reload or hot-reload. If a toggle needs a scene object that is not loaded yet (for example the anvil), the request stays queued and retries when you change maps. The menu is in `mods/mod-menu.js` and the map list is in `mods/map-browser.js`. Closed overlays do not swallow keyup/keypress events, so opening a menu while holding a movement key will not leave your character walking nonstop.
 
 Features can add their own menu entries with `api.menu(name, handler, description, options)`; pass `{ keepOpen: true }` to run an action without closing the menu.
 
@@ -215,6 +215,7 @@ Features with `status()` appear in the F7 status menu only while `active()` is t
 | `api.menu(name, handler, description, options)` | Register an F8 mod-menu item; options may include `world` and `keepOpen` |
 | `api.getMenu()` / `api.runMenuItem(name)` | List / invoke menu items |
 | `api.registerOverlay(name, { hide, isVisible })` / `api.hideOverlays(except)` / `api.getOpenOverlays()` | Let the main menu close open submenus instead of stacking windows |
+| `api.registerMainMenu({ show, hide, isVisible })` / `api.showMainMenu()` | Register the main mod menu and return to it from a submenu Back button |
 | `api.getVisibleMenu()` / `api.getVisibleCommands()` | Get entries filtered to the current world |
 | `feature.menuToggle` / `feature.toggle` | Add a clickable toggle row to the F7 status menu |
 | `api.getCurrentMapId()` / `api.getCurrentWorld()` | Current map ID and derived world (`W1`, `W2`, `W3`, `W4`, `W5`, `W6`, `W7`, …) |
@@ -233,7 +234,7 @@ Two consoles are available:
    - `features`, `globals`, `gga` — inspect loaded features and game keys
    - `close` — hide the console
 
-   Register your own with `api.command('name', (args, api) => { ... }, 'description')`.
+   Register your own with `api.command('name', (args, api) => { ... }, 'description')`. The console header has a **Close** button in addition to the F9 toggle and `close` command.
 
 2. **Terminal REPL** — from `D:\Idle`, run:
 

@@ -174,13 +174,41 @@
         });
 
         const header = document.createElement('div');
-        header.textContent = 'Map Teleporter (F8 to toggle)';
         Object.assign(header.style, {
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
             padding: '8px 12px',
             borderBottom: '1px solid rgba(140, 180, 255, 0.25)',
             color: '#8ab4ff',
             fontWeight: 'bold',
         });
+        const headerTitle = document.createElement('div');
+        headerTitle.textContent = 'Map Teleporter';
+        Object.assign(headerTitle.style, { flex: '1', minWidth: '0' });
+        const backButton = document.createElement('span');
+        backButton.textContent = '‹ Back';
+        backButton.title = 'Back to mod menu (F8)';
+        Object.assign(backButton.style, {
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '2px 9px',
+            color: '#9fb0d0',
+            background: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(140, 180, 255, 0.2)',
+            borderRadius: '5px',
+            fontSize: '11px',
+            fontWeight: 'bold',
+            lineHeight: '1.4',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+        });
+        backButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            api.showMainMenu();
+        });
+        header.append(headerTitle, backButton);
 
         const searchWrap = document.createElement('div');
         Object.assign(searchWrap.style, { padding: '8px 12px', borderBottom: '1px solid rgba(140, 180, 255, 0.15)' });
@@ -208,7 +236,7 @@
         });
 
         const footer = document.createElement('div');
-        footer.textContent = 'Click a map to teleport. Esc closes.';
+        footer.textContent = 'Click a map to teleport. Back returns to the menu.';
         Object.assign(footer.style, {
             padding: '6px 12px',
             borderTop: '1px solid rgba(140, 180, 255, 0.25)',

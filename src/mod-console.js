@@ -137,13 +137,40 @@
         });
 
         const header = document.createElement('div');
-        header.textContent = 'IdleOn Console (F9)';
         Object.assign(header.style, {
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
             padding: '6px 10px',
             borderBottom: '1px solid rgba(140, 180, 255, 0.25)',
             color: '#8ab4ff',
             fontWeight: 'bold',
         });
+        const headerText = document.createElement('div');
+        headerText.textContent = 'IdleOn Console (F9)';
+        Object.assign(headerText.style, { flex: '1', minWidth: '0' });
+        const closeButton = document.createElement('span');
+        closeButton.textContent = 'Close';
+        closeButton.title = 'Close console (F9)';
+        Object.assign(closeButton.style, {
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '2px 9px',
+            color: '#9fb0d0',
+            background: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(140, 180, 255, 0.2)',
+            borderRadius: '5px',
+            fontSize: '10px',
+            lineHeight: '1.4',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+        });
+        closeButton.addEventListener('click', (event) => {
+            stop(event);
+            hide();
+        });
+        header.append(headerText, closeButton);
 
         output = document.createElement('div');
         Object.assign(output.style, {

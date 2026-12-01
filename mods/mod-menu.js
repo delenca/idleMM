@@ -712,6 +712,12 @@
     }
     buildWhenReady();
 
+    api.registerMainMenu({
+        show,
+        hide,
+        isVisible: () => visible,
+    });
+
     api.onTick(() => {
         // Rebuilding the list while the pointer is over it can swallow a click
         // (the pressed element is replaced before mouseup). Only refresh when

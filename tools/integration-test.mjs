@@ -38,6 +38,10 @@ const probeExpression = `(() => ({
     giveItemRoot: !!document.getElementById('idleon-mod-give-item'),
     skillLevelsRoot: !!document.getElementById('idleon-mod-skill-levels'),
     inventoryRoot: !!document.getElementById('idleon-mod-inventory'),
+    backButtons: ['idleon-mod-map-browser', 'idleon-mod-give-item', 'idleon-mod-skill-levels', 'idleon-mod-inventory'].filter((id) => {
+        const root = document.getElementById(id);
+        return !!(root && Array.from(root.querySelectorAll('*')).some((el) => (el.textContent || '').trim() === '‹ Back'));
+    }).length,
     menuItems: window.IdleonMod ? window.IdleonMod.getMenu().map((item) => item.name) : [],
     currentWorld: window.IdleonMod ? window.IdleonMod.getCurrentWorld() : null,
     visibleMenu: window.IdleonMod && window.IdleonMod.getVisibleMenu ? window.IdleonMod.getVisibleMenu().map((item) => item.name) : [],
@@ -140,6 +144,7 @@ async function main() {
         ['give item overlay present', !!gameState?.giveItemRoot],
         ['skill levels overlay present', !!gameState?.skillLevelsRoot],
         ['inventory editor present', !!gameState?.inventoryRoot],
+        ['submenus have Back buttons', gameState?.backButtons === 4],
         ['no active status sections', (gameState?.activeStatus || []).length === 0],
         ['current world detected', !!gameState?.currentWorld],
         ['menu items registered', ['Teleport', 'Give Item', 'Skill / Class Levels', 'Inventory Editor', 'Double Money', 'Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free W7 Map Upgrades', 'Free Candy', 'Free Candy Hours', 'Easy Kills', 'Easy Guild Tasks', 'Crystal Mobs 100% Spawn', 'Giant Monsters Always Spawn', 'W3 Death Note HUD', 'Free Arcade Gold Ball Shop', 'Dungeon Star Talents Max Rank', 'Free Vault Upgrades', 'Free Codex Upgrades', 'Free Orion Upgrades', 'Free Roo Upgrades', 'Free Poppy Upgrades', 'Free Bubba Upgrades', 'Free Spelunking Upgrades', 'Free Guild Bonuses'].every((name) => (gameState?.menuItems || []).includes(name))],

@@ -412,29 +412,31 @@
             fontWeight: 'bold',
         });
 
-        const close = document.createElement('span');
-        close.textContent = '×';
-        Object.assign(close.style, {
-            width: '22px',
-            height: '22px',
+        const back = document.createElement('span');
+        back.textContent = '‹ Back';
+        back.title = 'Back to mod menu (F8)';
+        Object.assign(back.style, {
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
+            padding: '2px 9px',
             color: '#9fb0d0',
             background: 'rgba(255, 255, 255, 0.05)',
             border: '1px solid rgba(140, 180, 255, 0.2)',
             borderRadius: '5px',
-            fontSize: '17px',
-            lineHeight: '1',
+            fontSize: '11px',
+            fontWeight: 'bold',
+            lineHeight: '1.4',
             cursor: 'pointer',
+            whiteSpace: 'nowrap',
         });
-        close.addEventListener('click', (event) => {
+        back.addEventListener('click', (event) => {
             event.stopPropagation();
             event.preventDefault();
-            hide();
+            api.showMainMenu();
         });
 
-        header.append(titles, hotkey, close);
+        header.append(titles, hotkey, back);
 
         const controls = document.createElement('div');
         Object.assign(controls.style, {

@@ -2,6 +2,7 @@
     'use strict';
 
     const KEY = '__idleonMod';
+    const TOGGLE_STORAGE_KEY = 'idleon-mod-enabled-toggles';
     const previous = window[KEY];
     if (previous && typeof previous.dispose === 'function') {
         previous.dispose();
@@ -15,6 +16,8 @@
     const logListeners = new Set();
     let ready = false;
     let disposed = false;
+    let lastToggleState = '';
+    let lastToggleMapId = null;
 
     function formatArg(value) {
         if (typeof value === 'string') {
@@ -87,6 +90,7 @@
         } catch (error) {
             log(`Command ${name} failed: ${error.message}`);
         }
+        saveEnabledToggles();
     }
 
     function menu(name, handler, description = '', options = {}) {
@@ -117,11 +121,25 @@
             log(`Unknown menu item: ${name}`);
             return;
         }
+        const toggle = isToggleMenuEntry(entry);
+        const wasActive = toggle ? isMenuEntryActive(entry) : false;
         try {
             await entry.handler(api);
         } catch (error) {
             log(`Menu item ${name} failed: ${error.message}`);
         }
+        if (toggle) {
+            if (isMenuEntryActive(entry) || wasActive) {
+                // Turned on, or the user just switched it off: manual clicks
+                // are authoritative, so drop any queued auto-restore.
+                clearPendingToggle(entry.name);
+            } else {
+                // Clicked on, but the feature needs a scene object that is not
+                // ready yet. Keep the request queued so it retries later.
+                queuePendingToggle(entry.name);
+            }
+        }
+        saveEnabledToggles();
     }
 
     // Overlays (submenus, browser panels, the status menu) register themselves
@@ -176,6 +194,219 @@
             }
         }
         return hidden;
+    }
+
+    // The main mod menu is not a submenu overlay, but submenus need a way to
+    // return to it. The menu registers itself here so Back buttons stay
+    // decoupled from the module that builds the main menu.
+    let mainMenuController = null;
+
+    function registerMainMenu(controller = {}) {
+        const entry = {
+            show: typeof controller.show === 'function' ? controller.show : () => {},
+            hide: typeof controller.hide === 'function' ? controller.hide : () => {},
+            isVisible: typeof controller.isVisible === 'function' ? controller.isVisible : () => false,
+        };
+        mainMenuController = entry;
+        const unregister = () => {
+            if (mainMenuController === entry) {
+                mainMenuController = null;
+            }
+        };
+        cleanups.push(unregister);
+        return unregister;
+    }
+
+    function showMainMenu() {
+        hideOverlays();
+        if (!mainMenuController) {
+            return false;
+        }
+        try {
+            mainMenuController.show();
+            return true;
+        } catch (error) {
+            log(`main menu show failed: ${error.message}`);
+            return false;
+        }
+    }
+
+    // Toggle persistence: menu entries that also have a matching feature with
+    // an active() probe are treated as on/off switches. Their state is saved to
+    // localStorage after every command/menu action and re-applied after load.
+    // Some toggles need scene objects that do not exist yet (for example the
+    // anvil helper), so failed restores stay queued and retry on a backoff and
+    // whenever the map changes.
+    const pendingToggles = new Map();
+    const toggleRetryCounts = new Map();
+
+    function findFeatureByName(name) {
+        return features.find((feature) => feature && feature.name === name) || null;
+    }
+
+    function isToggleMenuEntry(entry) {
+        if (!entry || entry.control === 'number') {
+            return false;
+        }
+        const feature = findFeatureByName(entry.name);
+        return !!(feature && typeof feature.active === 'function');
+    }
+
+    function isMenuEntryActive(entry) {
+        try {
+            const feature = findFeatureByName(entry.name);
+            return !!(feature && typeof feature.active === 'function' && feature.active(api));
+        } catch {
+            return false;
+        }
+    }
+
+    function collectEnabledToggles() {
+        const names = [];
+        for (const entry of menuItems.values()) {
+            if (isToggleMenuEntry(entry) && isMenuEntryActive(entry)) {
+                names.push(entry.name);
+            }
+        }
+        return names;
+    }
+
+    function desiredToggleNames() {
+        const names = collectEnabledToggles();
+        for (const name of pendingToggles.keys()) {
+            if (!names.includes(name)) {
+                names.push(name);
+            }
+        }
+        return names.sort();
+    }
+
+    function saveEnabledToggles() {
+        if (disposed) {
+            return;
+        }
+        const text = JSON.stringify(desiredToggleNames());
+        if (text === lastToggleState) {
+            return;
+        }
+        lastToggleState = text;
+        try {
+            window.localStorage.setItem(TOGGLE_STORAGE_KEY, text);
+        } catch {
+            // localStorage may be unavailable or full; persistence is optional.
+        }
+    }
+
+    function readEnabledToggles() {
+        try {
+            const text = window.localStorage.getItem(TOGGLE_STORAGE_KEY);
+            const parsed = text ? JSON.parse(text) : [];
+            return Array.isArray(parsed) ? parsed.filter((name) => typeof name === 'string') : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function clearPendingToggle(name) {
+        pendingToggles.delete(name);
+        toggleRetryCounts.delete(name);
+    }
+
+    function finishPendingToggle(name) {
+        const entry = menuItems.get(name);
+        if (entry && isMenuEntryActive(entry)) {
+            clearPendingToggle(name);
+            saveEnabledToggles();
+        }
+    }
+
+    function queuePendingToggle(name) {
+        const attempts = toggleRetryCounts.get(name) || 0;
+        toggleRetryCounts.set(name, attempts + 1);
+        const delay = Math.min(60000, 5000 * Math.pow(2, Math.min(attempts, 4)));
+        pendingToggles.set(name, Date.now() + delay);
+    }
+
+    function runToggleHandler(name, entry) {
+        try {
+            const result = entry.handler(api);
+            if (result && typeof result.then === 'function') {
+                result.then(() => finishPendingToggle(name)).catch((error) => {
+                    log(`restore toggle ${name} failed: ${error.message}`);
+                });
+            }
+            return true;
+        } catch (error) {
+            log(`restore toggle ${name} failed: ${error.message}`);
+            return false;
+        }
+    }
+
+    function restoreEnabledToggles() {
+        const saved = readEnabledToggles();
+        let restored = 0;
+        for (const name of saved) {
+            const entry = menuItems.get(name);
+            if (!entry || !isToggleMenuEntry(entry)) {
+                continue;
+            }
+            if (isMenuEntryActive(entry)) {
+                restored += 1;
+                continue;
+            }
+            runToggleHandler(name, entry);
+            if (isMenuEntryActive(entry)) {
+                restored += 1;
+            } else {
+                pendingToggles.set(name, Date.now() + 5000);
+            }
+        }
+        saveEnabledToggles();
+        if (restored > 0) {
+            log(`restored ${restored} saved toggle(s)`);
+        }
+        if (pendingToggles.size) {
+            log(`${pendingToggles.size} saved toggle(s) waiting for their scene`);
+        }
+    }
+
+    function retryPendingToggles(force = false) {
+        if (!pendingToggles.size) {
+            return;
+        }
+        const now = Date.now();
+        for (const [name, dueAt] of [...pendingToggles]) {
+            if (!force && now < dueAt) {
+                continue;
+            }
+            const entry = menuItems.get(name);
+            if (!entry || !isToggleMenuEntry(entry) || isMenuEntryActive(entry)) {
+                clearPendingToggle(name);
+                continue;
+            }
+            runToggleHandler(name, entry);
+            if (isMenuEntryActive(entry)) {
+                clearPendingToggle(name);
+            } else {
+                queuePendingToggle(name);
+            }
+        }
+        saveEnabledToggles();
+    }
+
+    function tickTogglePersistence() {
+        let mapId = null;
+        try {
+            mapId = getCurrentMapId();
+        } catch {
+            mapId = null;
+        }
+        const mapChanged = mapId !== null && mapId !== lastToggleMapId;
+        if (mapId !== null) {
+            lastToggleMapId = mapId;
+        }
+        retryPendingToggles(mapChanged);
+        saveEnabledToggles();
     }
 
     function waitFor(predicate, { interval = 100, timeout = 180000 } = {}) {
@@ -459,6 +690,8 @@
         registerOverlay,
         getOpenOverlays,
         hideOverlays,
+        registerMainMenu,
+        showMainMenu,
         waitFor,
         getGame,
         getEngine,
@@ -492,6 +725,8 @@
             }
             log('game ready; starting', features.length, 'feature(s)');
             features.forEach(startFeature);
+            restoreEnabledToggles();
+            onTick(tickTogglePersistence, 2000);
         })
         .catch((error) => log('game never became ready:', error.message));
 })();
