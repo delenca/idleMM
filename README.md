@@ -9,11 +9,15 @@ A zero-dependency (no `npm install` required) starter kit for making mods for th
 
 ## Quick start
 
+Double-click **`Launch.bat`**, or run:
+
 ```powershell
 node launcher.mjs
 ```
 
-If the game is **already running with debugging enabled**, attach instead:
+(`npm start` does the same thing.) The batch file finds Node automatically (including the default `C:\Program Files\nodejs` install) and pauses with a readable message if something goes wrong.
+
+If the game is **already running with debugging enabled**, double-click **`Attach.bat`** or run:
 
 ```powershell
 node launcher.mjs --attach
