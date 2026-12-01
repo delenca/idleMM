@@ -109,7 +109,7 @@ This is local/client-side only and may be corrected by the server on reconnect. 
 
 ## World-specific settings
 
-The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. All of these toggles are local/client-side and may be corrected by the server on reconnect. The current bundle registers **66 features** and exposes **54 F8 menu entries**.
+The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. All of these toggles are local/client-side and may be corrected by the server on reconnect. The current bundle registers **67 features** and exposes **55 F8 menu entries**.
 
 | World | F8 menu entry | Command | Effect |
 | --- | --- | --- | --- |
@@ -162,6 +162,7 @@ Free Pet Park pets are intentionally not included: purchases require a server re
 | Free Candy | `freecandy` | Time Candies skip time on every map and show the normal AFK gains screen; the 1-hour candy uses the configured duration (168 hours by default) |
 | Free Candy Hours | `freecandyhours` / `candyhours` | Sets how many hours the 1-hour Time Candy grants (default 168); also editable with the number input in the F8 menu |
 | Easy Kills | `easykills` | All enemy definitions have 1 HP and deal 1 damage on every map |
+| 100% Upgrade Stone Success | `upgestones` / `stone100` | Every upgrade stone has a 100% success rate on any equipment |
 | Easy Guild Tasks | `guildtasks` | Every guild points claimboard task becomes “Defeat Monsters” and only needs 1 kill |
 | Crystal Mobs 100% Spawn | `crystalspawn` / `crystal` | Every `CrystalSpawn` / `CrystalSpawnCAP` roll returns success |
 | Free Guild Bonuses | `freeguild` / `guildbonuses` / `maxguild` | Every `GuildTasks[0]` bonus is kept at its `GuildBonuses` max rank locally |
@@ -169,6 +170,8 @@ Free Pet Park pets are intentionally not included: purchases require a server re
 Free Candy changes the local `TimeAway.Player` timer and consumes the candy locally. It calls the game's own AFK-gains helper directly, bypassing the normal map/target restrictions so every map shows the usual gains screen. The **1-hour Time Candy** uses the configurable duration, defaulting to **168 hours** (one week); other candies keep their normal duration. Set it with **F8 menu > Free Candy Hours** or `freecandyhours 12`, and the value is saved in local storage. The candy hook now mirrors the game's inventory click bounds, so a stale drag slot can no longer turn every later click on a new map into a candy use. When your AFK target would not produce rewards (such as Cooking/Laboratory/Nothing), it temporarily uses a real monster target for that calculation and then restores your original target. The hook is in `mods/free-candy.js`.
 
 Easy Kills rewrites monster HP/damage definitions live and keeps spawned monsters at 1 HP; the monster damage helper also returns 1. Existing HP and damage values are restored when you switch the toggle off or hot-reload the mod. Client-side only — the server may correct kills and drops. Implemented in `mods/easy-kills.js`.
+
+100% Upgrade Stone Success changes every `dStone` item definition's success chance to 100%, so weapon, armour, mystery, premium, and Tempest stones all succeed when applied to compatible equipment. It re-applies after item definitions reload and restores the original chances when you switch the toggle off. Upgrades are still client-side only. Implemented in `mods/upgrade-stones.js`.
 
 Easy Guild Tasks replaces all nine claimboard task slots with “Defeat Monsters”, lowers the requirement to 1, and makes every kill advance every slot so one monster completes the whole board. It re-applies after a weekly task reroll and restores the original task list when you switch it off. Implemented in `mods/guild-tasks.js`.
 
