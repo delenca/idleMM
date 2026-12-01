@@ -101,7 +101,7 @@ Like the other features, this is local/client-side only and may be corrected by 
 
 Select **Free Gem Shop** from the F8 menu (or use `freegemshop` / `gemshopfree`) to make every Gem Shop item cost `1` gem. The game rejects zero-cost Gem Shop purchases, so the toggle uses `1` instead. The same in-memory `N.js` hook covers the displayed cost, the purchase-button availability check, and the actual gem deduction, so the shop shows `COST: 1` while the toggle is on.
 
-Select **Limited Specials 99 Stock** (or use `ltdstock99` / `limitedstock99`) to set every item on the Gem Shop's **SPECIALS > Limited Specials** page to `99` stock. The game will keep showing `YOU_HAVE_BOUGHT: x/99`, and the stock values are re-applied if the server refreshes the page. Turning either toggle off restores the original costs/stock. These are client-side changes; the server may correct gem balances or purchases on reconnect. Implemented in `mods/gem-shop.js` with the cost hook applied by the launcher.
+Select **Limited Specials 99 Stock** (or use `ltdstock99` / `limitedstock99`) to set every item on the Gem Shop's **SPECIALS > Limited Specials** page to `99` stock. The game will keep showing `YOU_HAVE_BOUGHT: x/99`, and the stock values are re-applied if the page refreshes. Turning either toggle off restores the original costs/stock. These changes save normally and are not reverted by the server. Implemented in `mods/gem-shop.js` with the cost hook applied by the launcher.
 
 ## Free Refinery
 
@@ -115,7 +115,7 @@ This is local/client-side only and may be corrected by the server on reconnect. 
 
 ## World-specific settings
 
-The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. All of these toggles are local/client-side and may be corrected by the server on reconnect. The current bundle registers **69 features** and exposes **58 F8 menu entries**.
+The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. Toggles persist in `localStorage` and are re-applied after reload. The current bundle registers **69 features** and exposes **58 F8 menu entries**.
 
 | World | F8 menu entry | Command | Effect |
 | --- | --- | --- | --- |
