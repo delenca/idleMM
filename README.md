@@ -97,6 +97,12 @@ Select **Free Shops** from the F8 menu (or use the `freeshop` console command) t
 
 Like the other features, this is local/client-side only and may be corrected by the server on reconnect. Implemented in `mods/free-shop.js`.
 
+## Gem Shop
+
+Select **Free Gem Shop** from the F8 menu (or use `freegemshop` / `gemshopfree`) to make every Gem Shop item cost `0` gems. The same in-memory `N.js` hook covers the displayed cost, the purchase-button availability check, and the actual gem deduction, so the shop shows `COST: 0` while the toggle is on.
+
+Select **Limited Specials 99 Stock** (or use `ltdstock99` / `limitedstock99`) to set every item on the Gem Shop's **SPECIALS > Limited Specials** page to `99` stock. The game will keep showing `YOU_HAVE_BOUGHT: x/99`, and the stock values are re-applied if the server refreshes the page. Turning either toggle off restores the original costs/stock. These are client-side changes; the server may correct gem balances or purchases on reconnect. Implemented in `mods/gem-shop.js` with the cost hook applied by the launcher.
+
 ## Free Refinery
 
 Select **Free Refinery** from the F8 menu (or use the `freeref` / `freerefinery` console command) to toggle free refinery material costs. The refinery is in **World 3 Town** (map ID **100**, `Frostbite_Towndra`). When enabled:
@@ -109,7 +115,7 @@ This is local/client-side only and may be corrected by the server on reconnect. 
 
 ## World-specific settings
 
-The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. All of these toggles are local/client-side and may be corrected by the server on reconnect. The current bundle registers **67 features** and exposes **56 F8 menu entries**.
+The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. All of these toggles are local/client-side and may be corrected by the server on reconnect. The current bundle registers **69 features** and exposes **58 F8 menu entries**.
 
 | World | F8 menu entry | Command | Effect |
 | --- | --- | --- | --- |
@@ -161,6 +167,8 @@ Free Pet Park pets are intentionally not included: purchases require a server re
 | --- | --- | --- |
 | Free Candy | `freecandy` | Time Candies skip time on every map and show the normal AFK gains screen; the 1-hour candy uses the configured duration (168 hours by default) |
 | Free Candy Hours | `freecandyhours` / `candyhours` | Sets how many hours the 1-hour Time Candy grants (default 168); also editable with the number input in the F8 menu |
+| Free Gem Shop | `freegemshop` / `gemshopfree` | All Gem Shop items cost 0 gems |
+| Limited Specials 99 Stock | `ltdstock99` / `limitedstock99` | Every Limited Specials item has 99 stock |
 | Easy Kills | `easykills` | All enemy definitions have 1 HP and deal 1 damage on every map |
 | 100% Upgrade Stone Success | `upgestones` / `stone100` | Every upgrade stone has a 100% success rate, and Mystery stones always add their max positive stat |
 | Mystery Stone Stat | `stonestat` / `mysterystat` | Choose which stat Mystery stones increase instead of a random stat |

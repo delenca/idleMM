@@ -88,6 +88,10 @@ const engine = {
     gameAttributes: { h: { CurrentMap: 100, CustomLists: { h: {} }, ItemDefinitionsGET: { h: {} } } },
     behaviors: { behaviors: [{ script: { _CloudLoadComplete: 1 } }] },
 };
+engine.gameAttributes.h.CustomLists.h.MTXinfo = [
+    [],
+    [[], [], [], [], [], [['Timecandy1', 'JUST_ONE,_PLEASE', 'desc', '40', '47', '4', '1', '0']]],
+];
 const window = {
     __idleonGame: { 'com.stencyl.Engine': { engine } },
     document,
@@ -122,13 +126,14 @@ const gatedStatusNames = features
     .map((feature) => feature.name);
 const mysteryRoll = 's=c.randomInt(1,0|c.asNumber(a.engine.getGameAttribute("DummyList2")[1]))*Math.pow(-1,c.randomInt(1,2))';
 const mysteryStatChain = 'this._dummynumber3=c.randomFloatBetween(0,1),.05>this._dummynumber3?this._DummyText2="Weapon_Power":.2>this._dummynumber3?this._DummyText2="STR":.4>this._dummynumber3?this._DummyText2="AGI":.6>this._dummynumber3?this._DummyText2="WIS":.8>this._dummynumber3?this._DummyText2="LUK":.9>this._dummynumber3&&0!=a.engine.getGameAttribute("ItemMap")[0|this._dummynumber].h.UQ1val?(this._DummyText2="UQ1val",a.engine.getGameAttribute("DummyList2")[1]=1):.84>this._dummynumber3&&0!=a.engine.getGameAttribute("ItemMap")[0|this._dummynumber].h.UQ2val?(this._DummyText2="UQ2val",a.engine.getGameAttribute("DummyList2")[1]=1):this._DummyText2="Defence",';
-const patchedScriptSample = patchGameScript(`var Demo = {}; Demo.ApplicationMain = 1;\n${mysteryRoll}\n${mysteryStatChain}`);
+const gemCostSample = 'this._GemCost=Math.round(c.asNumber(a.engine.getGameAttribute("GemItemsPurchased")[0|c.asNumber(this._PurchaseInfoList[4])])*c.asNumber(this._PurchaseInfoList[7])+c.asNumber(this._PurchaseInfoList[3]))';
+const patchedScriptSample = patchGameScript(`var Demo = {}; Demo.ApplicationMain = 1;\n${mysteryRoll}\n${mysteryStatChain}\n${gemCostSample}`);
 const repatchedScriptSample = patchGameScript(patchedScriptSample);
 const checks = [
     ['runtime exposed', !!api],
     ['features registered', api?.features.length >= 60],
     ['current world detected', api?.getCurrentWorld() === 'W3'],
-    ['menu items registered', ['Teleport', 'Give Item', 'Skill / Class Levels', 'Inventory Editor', 'Double Money', 'Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free Candy', 'Free Candy Hours', 'Easy Kills', '100% Upgrade Stone Success', 'Mystery Stone Stat', 'Easy Guild Tasks'].every((name) => api?.getMenu().some((item) => item.name === name)) === true],
+    ['menu items registered', ['Teleport', 'Give Item', 'Skill / Class Levels', 'Inventory Editor', 'Double Money', 'Free Crafting', 'Free Refinery', 'Free Shops', 'Free Gem Shop', 'Limited Specials 99 Stock', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free Candy', 'Free Candy Hours', 'Easy Kills', '100% Upgrade Stone Success', 'Mystery Stone Stat', 'Easy Guild Tasks'].every((name) => api?.getMenu().some((item) => item.name === name)) === true],
     ['world-scoped menu filtering',
         api?.getVisibleMenu('W1').some((item) => item.name === 'Free Stamps') === true &&
         api?.getVisibleMenu('W1').some((item) => item.name === 'Free Event Shop Upgrades') === true &&
@@ -160,15 +165,16 @@ const checks = [
     ['overlays created', body.children.length >= 6],
     ['status menu created', !!statusMenu],
     ['only active status sections', activeStatusNames.length === 0],
-    ['toggle sections are gated', ['Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free Candy', 'Easy Kills', 'Easy Guild Tasks'].every((name) => gatedStatusNames.includes(name))],
+    ['toggle sections are gated', ['Free Crafting', 'Free Refinery', 'Free Shops', 'Free Gem Shop', 'Limited Specials 99 Stock', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free Candy', 'Easy Kills', 'Easy Guild Tasks'].every((name) => gatedStatusNames.includes(name))],
     ['no standalone panels', body.children.every((element) => !String(element.id || '').startsWith('idleon-mod-panel-'))],
-    ['console commands registered', ['eval', 'giveitem', 'itemmenu', 'skillmenu', 'levels', 'inventory', 'inveditor', 'invmenu', 'doublemoney', 'doublecoins', 'freeshop', 'freeref', 'freerefinery', 'freestamps', 'freeeventshop', 'freebubbles', 'freevials', 'freekillroy', 'freeshipment', 'freeshipments', 'freeconstruction', 'freesalt', 'freesaltlick', 'freeprayer', 'freeprayers', 'vipbooks', 'vipmaxbooks', 'printermult', 'printmult', 'freemenu', 'freekitchen', 'freebreeding', 'fastteams', 'freeatom', 'fastsailing', 'fastsail', 'freecrew', 'freecaptains', 'freegaming', 'freegamingupg', 'easypalette', 'freepalette', 'freejade', 'freeemporium', 'freesneak', 'freesneaking', 'freeninjaknowledge', 'freemarket', 'freefarmmarket', 'freeexotic', 'freeexoticmarket', 'freeobservations', 'freeobs', 'obs300', 'freemena', 'freemenagerie', 'freecandy', 'freecandyhours', 'candyhours', 'easykills', 'upgestones', 'stone100', 'stonestat', 'mysterystat'].every((name) => api?.getCommands().has(name) === true)],
+    ['console commands registered', ['eval', 'giveitem', 'itemmenu', 'skillmenu', 'levels', 'inventory', 'inveditor', 'invmenu', 'doublemoney', 'doublecoins', 'freeshop', 'freegemshop', 'gemshopfree', 'ltdstock99', 'limitedstock99', 'freeref', 'freerefinery', 'freestamps', 'freeeventshop', 'freebubbles', 'freevials', 'freekillroy', 'freeshipment', 'freeshipments', 'freeconstruction', 'freesalt', 'freesaltlick', 'freeprayer', 'freeprayers', 'vipbooks', 'vipmaxbooks', 'printermult', 'printmult', 'freemenu', 'freekitchen', 'freebreeding', 'fastteams', 'freeatom', 'fastsailing', 'fastsail', 'freecrew', 'freecaptains', 'freegaming', 'freegamingupg', 'easypalette', 'freepalette', 'freejade', 'freeemporium', 'freesneak', 'freesneaking', 'freeninjaknowledge', 'freemarket', 'freefarmmarket', 'freeexotic', 'freeexoticmarket', 'freeobservations', 'freeobs', 'obs300', 'freemena', 'freemenagerie', 'freecandy', 'freecandyhours', 'candyhours', 'easykills', 'upgestones', 'stone100', 'stonestat', 'mysterystat'].every((name) => api?.getCommands().has(name) === true)],
     ['log buffer populated', api?.getLog().length > 0],
     ['engine reachable', api?.getEngine() === engine],
     ['gga reachable', !!api?.getGGA()],
     ['N.js exposes game namespace', patchedScriptSample.includes('window.__idleonGame=Demo')],
     ['N.js Mystery roll hook', patchedScriptSample.includes('window.__idleonModMysteryMaxPositive?(0|c.asNumber')],
     ['N.js Mystery stat hook', patchedScriptSample.includes('window.__idleonModMysteryStat?(this._DummyText2=')],
+    ['N.js Gem Shop cost hook', patchedScriptSample.includes('this._GemCost=window.__idleonModFreeGemShop?0:Math.round(')],
     ['N.js patch is idempotent', repatchedScriptSample === patchedScriptSample],
     ['Mystery stat selector registered', api?.getMenu().some((item) => item.name === 'Mystery Stone Stat' && item.control === 'select' && item.options?.some((option) => option.value === 'STR')) === true],
 ];
@@ -187,6 +193,23 @@ if (stoneToggle && stoneFeature) {
         window.__idleonModMysteryStat === '' &&
         stoneFeature.active(api) === false;
     checks.push(['Mystery hooks follow toggle and stat choice', enabledFlag && chosenStat && disabledFlag]);
+}
+
+const gemFreeToggle = api?.getCommands().get('freegemshop');
+const gemFreeFeature = features.find((feature) => feature.name === 'Free Gem Shop');
+if (gemFreeToggle && gemFreeFeature) {
+    const stockToggle = api.getCommands().get('ltdstock99');
+    const stockFeature = features.find((feature) => feature.name === 'Limited Specials 99 Stock');
+    const limitedItem = engine.gameAttributes.h.CustomLists.h.MTXinfo[1][5][0];
+    gemFreeToggle.handler();
+    const freeOn = window.__idleonModFreeGemShop === true && gemFreeFeature.active(api) === true;
+    if (stockToggle) stockToggle.handler();
+    const stockOn = stockFeature.active(api) === true && Number(limitedItem[5]) === 99;
+    if (stockToggle) stockToggle.handler();
+    const stockOff = stockFeature.active(api) === false && Number(limitedItem[5]) === 4;
+    gemFreeToggle.handler();
+    const freeOff = window.__idleonModFreeGemShop === false && gemFreeFeature.active(api) === false;
+    checks.push(['Gem Shop toggles drive hooks and stock', freeOn && stockOn && stockOff && freeOff]);
 }
 
 let closeRequests = 0;
