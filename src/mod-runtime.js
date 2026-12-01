@@ -101,6 +101,7 @@
             world: options.world,
             worlds: options.worlds,
             control: options.control,
+            options: options.options,
             min: options.min,
             max: options.max,
             step: options.step,

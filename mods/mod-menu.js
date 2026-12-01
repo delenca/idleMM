@@ -438,6 +438,7 @@
 
     function makeRow(item, feature, checked, index) {
         const numberControl = item.control === 'number' && typeof item.setValue === 'function';
+        const selectControl = item.control === 'select' && Array.isArray(item.options) && typeof item.setValue === 'function';
         const row = document.createElement('div');
         const baseBackground = checked ? 'rgba(80, 220, 150, 0.055)' : index % 2 ? 'rgba(255, 255, 255, 0.015)' : 'transparent';
         Object.assign(row.style, {
@@ -447,10 +448,10 @@
             padding: '7px 12px',
             background: baseBackground,
             borderBottom: '1px solid rgba(140, 180, 255, 0.09)',
-            cursor: numberControl ? 'default' : 'pointer',
+            cursor: numberControl || selectControl ? 'default' : 'pointer',
         });
 
-        row.appendChild(feature ? makeTickbox(checked) : makeActionIcon(numberControl));
+        row.appendChild(feature ? makeTickbox(checked) : makeActionIcon(numberControl || selectControl));
 
         const content = document.createElement('div');
         Object.assign(content.style, { flex: '1', minWidth: '0' });
@@ -472,7 +473,34 @@
             row.appendChild(makeBadge(checked ? 'ON' : 'OFF', checked));
         }
 
-        if (numberControl) {
+        if (selectControl) {
+            const select = document.createElement('select');
+            const initial = typeof item.getValue === 'function' ? item.getValue() : '';
+            for (const choice of item.options) {
+                const option = document.createElement('option');
+                option.value = String(choice.value);
+                option.textContent = String(choice.label);
+                option.selected = option.value === String(initial);
+                select.appendChild(option);
+            }
+            Object.assign(select.style, {
+                width: '132px',
+                flexShrink: '0',
+                background: 'rgba(20, 30, 50, 0.9)',
+                color: '#dfe8ff',
+                border: '1px solid rgba(140, 180, 255, 0.35)',
+                borderRadius: '5px',
+                font: 'inherit',
+                padding: '3px 5px',
+            });
+            stopInputEvents(select);
+            select.addEventListener('change', () => {
+                const value = select.value;
+                item.setValue(value);
+                api.log(`${item.name}: ${item.format ? item.format(value) : value}`);
+            });
+            row.appendChild(select);
+        } else if (numberControl) {
             const input = document.createElement('input');
             input.type = 'number';
             if (item.min !== undefined) input.min = String(item.min);

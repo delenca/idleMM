@@ -43,6 +43,12 @@ const probeExpression = `(() => ({
         return !!(root && Array.from(root.querySelectorAll('*')).some((el) => (el.textContent || '').trim() === '‹ Back'));
     }).length,
     menuItems: window.IdleonMod ? window.IdleonMod.getMenu().map((item) => item.name) : [],
+    mysteryStatControl: window.IdleonMod
+        ? (() => {
+            const item = window.IdleonMod.getMenu().find((entry) => entry.name === 'Mystery Stone Stat');
+            return item ? item.control : null;
+        })()
+        : null,
     currentWorld: window.IdleonMod ? window.IdleonMod.getCurrentWorld() : null,
     visibleMenu: window.IdleonMod && window.IdleonMod.getVisibleMenu ? window.IdleonMod.getVisibleMenu().map((item) => item.name) : [],
     visibleW1: window.IdleonMod && window.IdleonMod.getVisibleMenu ? window.IdleonMod.getVisibleMenu('W1').map((item) => item.name) : [],
@@ -147,6 +153,8 @@ async function main() {
         ['game attributes reachable', !!gameState?.gga],
         ['features registered', gameState?.features >= 60],
         ['mystery stone hook patched', output.includes('Mystery stone hook')],
+        ['mystery stat hook patched', output.includes('stat selection')],
+        ['mystery stat selector registered', gameState?.mysteryStatControl === 'select'],
         ['no standalone panels', gameState?.modPanels === 0],
         ['console overlay present', !!gameState?.consoleRoot],
         ['map browser overlay present', !!gameState?.mapBrowserRoot],
@@ -161,7 +169,7 @@ async function main() {
                 (gameState?.statusFeatures || []).filter((name) => (gameState?.activeFeatures || []).includes(name))
             )],
         ['current world detected', !!gameState?.currentWorld],
-        ['menu items registered', ['Teleport', 'Give Item', 'Skill / Class Levels', 'Inventory Editor', 'Double Money', 'Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free W7 Map Upgrades', 'Free Candy', 'Free Candy Hours', 'Easy Kills', '100% Upgrade Stone Success', 'Easy Guild Tasks', 'Crystal Mobs 100% Spawn', 'Giant Monsters Always Spawn', 'W3 Death Note HUD', 'Free Arcade Gold Ball Shop', 'Dungeon Star Talents Max Rank', 'Free Vault Upgrades', 'Free Codex Upgrades', 'Free Orion Upgrades', 'Free Roo Upgrades', 'Free Poppy Upgrades', 'Free Bubba Upgrades', 'Free Spelunking Upgrades', 'Free Guild Bonuses'].every((name) => (gameState?.menuItems || []).includes(name))],
+        ['menu items registered', ['Teleport', 'Give Item', 'Skill / Class Levels', 'Inventory Editor', 'Double Money', 'Free Crafting', 'Free Refinery', 'Free Shops', 'Free Stamps', 'Free Event Shop Upgrades', 'Free Cauldron Bubbles', 'Free Vials', 'Free Killroy Shop', 'Free Shipment Orders', 'Free Construction', 'Free Salt Licks', 'Free Prayers', 'VIP Max Books', '3D Printer Multiplier', 'Free Menu Levelups', 'Free Kitchen Upgrades', 'Free Breeding Upgrades', 'Fast Breeding Teams', 'Free Atom Collider', 'Fast Sailing', 'Free Crew Upgrades', 'Free Gaming Upgrades', 'Easy Palette Unlocks', 'Free Jade Emporium', 'Free Sneaking Building Upgrades', 'Free Farming Market Upgrades', 'Guaranteed Observations', 'Free Luminous Menagerie', 'Free W7 Map Upgrades', 'Free Candy', 'Free Candy Hours', 'Easy Kills', '100% Upgrade Stone Success', 'Mystery Stone Stat', 'Easy Guild Tasks', 'Crystal Mobs 100% Spawn', 'Giant Monsters Always Spawn', 'W3 Death Note HUD', 'Free Arcade Gold Ball Shop', 'Dungeon Star Talents Max Rank', 'Free Vault Upgrades', 'Free Codex Upgrades', 'Free Orion Upgrades', 'Free Roo Upgrades', 'Free Poppy Upgrades', 'Free Bubba Upgrades', 'Free Spelunking Upgrades', 'Free Guild Bonuses'].every((name) => (gameState?.menuItems || []).includes(name))],
         ['world-scoped menu filtering',
             (gameState?.visibleW1 || []).includes('Free Stamps') && (gameState?.visibleW1 || []).includes('Free Event Shop Upgrades') && !(gameState?.visibleW1 || []).includes('Free Killroy Shop') &&
             (gameState?.visibleW2 || []).includes('Free Cauldron Bubbles') && (gameState?.visibleW2 || []).includes('Free Vials') && (gameState?.visibleW2 || []).includes('Free Killroy Shop') && !(gameState?.visibleW2 || []).includes('Free Construction') &&

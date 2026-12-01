@@ -193,9 +193,10 @@ export function patchGameScript(source) {
         throw new Error('Could not find the ApplicationMain hook in N.js');
     }
 
-    // The browser serves a minified N.js, so match the roll without depending
-    // on whitespace. An older launcher instance may already have patched the
-    // response; both replacements are idempotent so reusing CDP stays safe.
+    // The browser serves a minified N.js, so match these fragments without
+    // depending on whitespace. An older launcher instance may already have
+    // patched the response; all replacements are idempotent so reusing CDP
+    // stays safe.
     const mysteryRollPattern = /s\s*=\s*c\.randomInt\(1\s*,\s*0\s*\|\s*c\.asNumber\(a\.engine\.getGameAttribute\("DummyList2"\)\[1\]\)\)\s*\*\s*Math\.pow\(-1\s*,\s*c\.randomInt\(1\s*,\s*2\)\)/;
     const mysteryMaxPattern = /s\s*=\s*window\.__idleonModMysteryMaxPositive\s*\?\s*\(0\s*\|\s*c\.asNumber\(a\.engine\.getGameAttribute\("DummyList2"\)\[1\]\)\)\s*:\s*c\.randomInt\(1\s*,\s*0\s*\|\s*c\.asNumber\(a\.engine\.getGameAttribute\("DummyList2"\)\[1\]\)\)\s*\*\s*Math\.pow\(-1\s*,\s*c\.randomInt\(1\s*,\s*2\)\)/;
     const mysteryMaxRoll =
@@ -207,6 +208,22 @@ export function patchGameScript(source) {
             throw new Error('Could not find the Mystery upgrade stone roll in N.js');
         }
         patched = patched.replace(mysteryRollPattern, mysteryMaxRoll);
+    }
+
+    const mysteryStatPattern = /(this\._dummynumber3\s*=\s*c\.randomFloatBetween\(0\s*,\s*1\)\,[\s\S]*?this\._DummyText2\s*=\s*"Defence"\s*,)/;
+    const mysteryStatHookPattern = /window\.__idleonModMysteryStat\s*\?\s*\(this\._DummyText2\s*=\s*window\.__idleonModMysteryStat/;
+    if (!mysteryStatHookPattern.test(patched)) {
+        if (!mysteryStatPattern.test(patched)) {
+            throw new Error('Could not find the Mystery upgrade stone stat selection in N.js');
+        }
+        patched = patched.replace(mysteryStatPattern, (match) => {
+            const original = match.replace(/\s*,\s*$/, '');
+            return (
+                'window.__idleonModMysteryStat?(this._DummyText2=window.__idleonModMysteryStat,' +
+                '("UQ1val"===this._DummyText2||"UQ2val"===this._DummyText2)&&(a.engine.getGameAttribute("DummyList2")[1]=1)):' +
+                `(${original}),`
+            );
+        });
     }
     if (!patched.includes('window.__idleonGame=')) {
         patched = patched.replace(pattern, 'window.__idleonGame=$1;$&');
