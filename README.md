@@ -1,4 +1,4 @@
-# IdleOn Steam Mod Scaffold
+# IdleOn Steam Mod
 
 A zero-dependency (no `npm install` required) starter kit for making mods for the **Steam** version of Legends of Idleon. It launches the game with Chrome DevTools access, patches `N.js` to expose the game's internal Haxe namespace, and injects your mod code into the game context.
 
