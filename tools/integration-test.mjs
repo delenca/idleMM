@@ -157,6 +157,7 @@ async function main() {
             (gameState?.visibleW6 || []).includes('Free Jade Emporium') && (gameState?.visibleW6 || []).includes('Free Sneaking Building Upgrades') && (gameState?.visibleW6 || []).includes('Free Farming Market Upgrades') && (gameState?.visibleW6 || []).includes('Free Vault Upgrades') && !(gameState?.visibleW6 || []).includes('Fast Sailing') &&
             (gameState?.visibleW7 || []).includes('Guaranteed Observations') && (gameState?.visibleW7 || []).includes('Free Luminous Menagerie') && (gameState?.visibleW7 || []).includes('Free W7 Map Upgrades') && !(gameState?.visibleW7 || []).includes('Free Stamps')],
         ['feature started log', output.includes('feature enabled: Status Menu')],
+        ['firebase permission noise suppressed', !/PERMISSION_DENIED|permission[-_ ]denied|missing or insufficient permissions/i.test(output)],
     ];
 
     let failed = false;

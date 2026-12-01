@@ -31,6 +31,17 @@ function buildBundle() {
     );
 }
 
+// Firebase/Firestore permission-denied noise is expected in this offline game
+// session and is not a mod failure, so keep it out of the launcher log.
+function isIgnorableGameNoise(text) {
+    const value = String(text || '');
+    return (
+        /PERMISSION_DENIED/i.test(value) ||
+        /permission[-_ ]denied/i.test(value) ||
+        /missing or insufficient permissions/i.test(value)
+    );
+}
+
 async function main() {
     if (!attachOnly) {
         await startGame(config, log);
@@ -92,6 +103,9 @@ async function main() {
         const text = event.args
             .map((argument) => argument.value ?? argument.description ?? argument.type)
             .join(' ');
+        if (isIgnorableGameNoise(text)) {
+            return;
+        }
         if (text.includes('[idleon-mod]')) {
             log('info', `game: ${text}`);
         } else if (config.logLevel === 'debug') {
@@ -102,6 +116,9 @@ async function main() {
     client.on('Runtime.exceptionThrown', (event) => {
         const details = event.exceptionDetails || {};
         const message = details.exception?.description || details.text || 'unknown';
+        if (isIgnorableGameNoise(message) || isIgnorableGameNoise(details.text)) {
+            return;
+        }
         const location = details.url ? ` at ${details.url}:${(details.lineNumber || 0) + 1}` : '';
         log('error', `game exception${location}:`, message);
     });

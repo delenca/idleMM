@@ -30,6 +30,15 @@
         }
     }
 
+    function isIgnorableGameLog(text) {
+        const value = String(text || '');
+        return (
+            /PERMISSION_DENIED/i.test(value) ||
+            /permission[-_ ]denied/i.test(value) ||
+            /missing or insufficient permissions/i.test(value)
+        );
+    }
+
     function render() {
         if (output) {
             output.textContent = lines.join('\n');
@@ -244,7 +253,7 @@
     for (const level of ['log', 'warn', 'error']) {
         console[level] = function patchedConsole(...args) {
             const text = args.map(format).join(' ');
-            if (!text.startsWith('[idleon-mod]')) {
+            if (!text.startsWith('[idleon-mod]') && !isIgnorableGameLog(text)) {
                 append(`[${level}] ${text}`);
             }
             return nativeConsole[level].apply(console, args);

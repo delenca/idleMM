@@ -17,6 +17,8 @@
     let activePointerCleanup = null;
     let pointerInsideList = false;
     const GEOMETRY_KEY = 'idleon-mod-menu-geometry';
+    const COLLAPSED_KEY = 'idleon-mod-menu-collapsed';
+    const collapsedGroups = new Set();
 
     function block(event) {
         event.stopPropagation();
@@ -90,6 +92,36 @@
             }
         } catch {
             // Ignore storage failures; the current session still keeps the size.
+        }
+    }
+
+    function loadCollapsed() {
+        try {
+            const storage = window.localStorage;
+            const saved = storage && storage.getItem(COLLAPSED_KEY);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed)) {
+                    for (const group of parsed) {
+                        if (typeof group === 'string') {
+                            collapsedGroups.add(group);
+                        }
+                    }
+                }
+            }
+        } catch {
+            // Storage can be unavailable in embedded contexts; start expanded.
+        }
+    }
+
+    function saveCollapsed() {
+        try {
+            const storage = window.localStorage;
+            if (storage) {
+                storage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsedGroups]));
+            }
+        } catch {
+            // Ignore storage failures; the current session still keeps the state.
         }
     }
 
@@ -453,12 +485,15 @@
         }
 
         const current = api.getCurrentWorld ? api.getCurrentWorld() : null;
+        const collapsible = !searchText;
         let rowIndex = 0;
         for (const group of orderedGroups) {
             const groupItems = groups.get(group).slice().sort((a, b) => a.name.localeCompare(b.name));
             const isCurrent = group === current;
+            const collapsed = collapsible && collapsedGroups.has(group);
             const heading = document.createElement('div');
-            heading.textContent = `${worldLabel(group)}   ·   ${groupItems.length} setting${groupItems.length === 1 ? '' : 's'}`;
+            const marker = collapsed ? '▸' : '▾';
+            heading.textContent = `${marker} ${worldLabel(group)}   ·   ${groupItems.length} setting${groupItems.length === 1 ? '' : 's'}${collapsed ? '   (collapsed)' : ''}`;
             Object.assign(heading.style, {
                 position: 'sticky',
                 top: '0px',
@@ -471,8 +506,32 @@
                 fontSize: '10px',
                 fontWeight: 'bold',
                 letterSpacing: '1px',
+                cursor: collapsible ? 'pointer' : 'default',
+                userSelect: 'none',
             });
+            if (collapsible) {
+                heading.title = collapsed ? 'Click to expand this category' : 'Click to collapse this category';
+                heading.setAttribute('role', 'button');
+                heading.addEventListener('mousedown', (event) => {
+                    event.stopPropagation();
+                });
+                heading.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    event.preventDefault();
+                    if (collapsedGroups.has(group)) {
+                        collapsedGroups.delete(group);
+                    } else {
+                        collapsedGroups.add(group);
+                    }
+                    saveCollapsed();
+                    render();
+                });
+            }
             list.appendChild(heading);
+
+            if (collapsed) {
+                continue;
+            }
 
             for (const item of groupItems) {
                 const feature = toggleFeatureFor(item);
@@ -658,7 +717,7 @@
             borderTop: '1px solid rgba(140, 180, 255, 0.2)',
             fontSize: '10px',
         });
-        footer.textContent = '☑ toggle    › open    # value    drag title to move    Esc / F8 close';
+        footer.textContent = '☑ toggle    › open    # value    click a category to collapse    drag title to move    Esc / F8 close';
 
         const resize = document.createElement('div');
         resize.id = 'idleon-mod-menu-resize';
@@ -710,6 +769,7 @@
         }, 50);
         api.onCleanup(() => clearInterval(timer));
     }
+    loadCollapsed();
     buildWhenReady();
 
     api.registerMainMenu({
