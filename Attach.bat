@@ -1,1 +1,2 @@
-node launcher.mjs --attach
+@echo off
+call "%~dp0Launch.bat" --attach

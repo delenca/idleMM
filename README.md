@@ -4,24 +4,26 @@ A zero-dependency (no `npm install` required) starter kit for making mods for th
 
 ## Requirements
 
-- Node.js 22 or newer (Node 24 is installed here)
-- Steam + Legends of Idleon installed at the path in `config.json`
+- Windows with Steam + Legends of Idleon installed (path in `config.json`)
+- Node.js is **optional**: `Launch.bat` uses it when present, and otherwise runs the launcher on the Node runtime bundled with the game
 
 ## Quick start
 
-Double-click **`Launch.bat`**, or run:
+Double-click **`Launch.bat`**. It starts IdleOn with the mods, or attaches if the game is already running with debugging enabled.
+
+No Node.js installation is needed — if `node` is not found, the batch file runs `launcher.mjs` through the game's own Electron runtime (`LegendsOfIdleon.exe` with `ELECTRON_RUN_AS_NODE=1`). The launcher removes that flag before starting the game window.
+
+If you do have Node.js 22+ installed and prefer the command line:
 
 ```powershell
 node launcher.mjs
 ```
 
-(`npm start` does the same thing.) The batch file finds Node automatically (including the default `C:\Program Files\nodejs` install) and pauses with a readable message if something goes wrong.
+(`npm start` does the same thing.) The batch file checks `PATH` and the default `C:\Program Files\nodejs` install, and pauses with a readable message if something goes wrong.
 
-If the game is **already running with debugging enabled**, double-click **`Attach.bat`** or run:
+Double-click **`Attach.bat`** (or run `node launcher.mjs --attach`) to attach without touching an already-running, debug-enabled game.
 
-```powershell
-node launcher.mjs --attach
-```
+This folder is portable: copy it anywhere, keep `N.js` out of the copy if you like, and double-click `Launch.bat`.
 
 Close IdleOn fully before a fresh launch — the debugging flag can only be applied at process start. The launcher reloads the game page once so the patched `N.js` is definitely used (disable with `reloadOnStart: false`).
 

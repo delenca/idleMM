@@ -1,12 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import {
     CdpClient,
     findGamePage,
     makeLogger,
     patchGameScript,
-    sleep,
     startGame,
     waitForCdp,
 } from './src/cdp.mjs';
@@ -15,6 +14,11 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
 const log = makeLogger(config.logLevel);
 const attachOnly = process.argv.includes('--attach');
+
+// Launch.bat can run this script through the game's own Electron runtime
+// (ELECTRON_RUN_AS_NODE=1) so Node does not need to be installed. The game we
+// spawn next must not inherit that flag or it would start as Node as well.
+delete process.env.ELECTRON_RUN_AS_NODE;
 
 function buildBundle() {
     return (

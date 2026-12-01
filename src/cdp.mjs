@@ -1,9 +1,17 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { execFileSync, spawn } from 'child_process';
+import http from 'http';
+import https from 'https';
+import { MiniWebSocket } from './mini-websocket.mjs';
 
-export { sleep };
+// Node 22 ships a global WebSocket; the Node runtime inside the game's
+// Electron does not, so fall back to a small zero-dependency client.
+const WebSocketImpl = typeof WebSocket === 'function' ? WebSocket : MiniWebSocket;
 
 const GAME_IMAGE_NAME = 'LegendsOfIdleon.exe';
+
+export function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export function makeLogger(minLevel = 'info') {
     const rank = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
@@ -15,12 +23,30 @@ export function makeLogger(minLevel = 'info') {
     };
 }
 
-export async function fetchJson(url, timeoutMs = 2000) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok) {
-        throw new Error(`${url} returned HTTP ${response.status}`);
-    }
-    return response.json();
+export function fetchJson(url, timeoutMs = 2000) {
+    return new Promise((resolve, reject) => {
+        const lib = String(url).startsWith('https:') ? https : http;
+        const request = lib.get(url, { timeout: timeoutMs }, (response) => {
+            let body = '';
+            response.setEncoding('utf8');
+            response.on('data', (chunk) => {
+                body += chunk;
+            });
+            response.on('end', () => {
+                if (response.statusCode < 200 || response.statusCode >= 300) {
+                    reject(new Error(`${url} returned HTTP ${response.statusCode}`));
+                    return;
+                }
+                try {
+                    resolve(JSON.parse(body));
+                } catch (error) {
+                    reject(error);
+                }
+            });
+        });
+        request.on('timeout', () => request.destroy(new Error(`Timed out fetching ${url}`)));
+        request.on('error', reject);
+    });
 }
 
 export async function waitForCdp(port, timeoutMs = 60000, log = () => {}) {
@@ -84,10 +110,22 @@ export function isGameRunning() {
         return false;
     }
     try {
-        const output = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${GAME_IMAGE_NAME}`], {
-            encoding: 'utf8',
-            windowsHide: true,
-        });
+        // Exclude this process: in portable mode the launcher itself runs from
+        // LegendsOfIdleon.exe (ELECTRON_RUN_AS_NODE), so it would otherwise
+        // look like an already-running game.
+        const output = execFileSync(
+            'tasklist',
+            [
+                '/FI',
+                `IMAGENAME eq ${GAME_IMAGE_NAME}`,
+                '/FI',
+                `PID ne ${process.pid}`,
+                '/FO',
+                'CSV',
+                '/NH',
+            ],
+            { encoding: 'utf8', windowsHide: true }
+        );
         return new RegExp(GAME_IMAGE_NAME.replace('.', '\\.'), 'i').test(output);
     } catch {
         return false;
@@ -111,10 +149,12 @@ export async function startGame(config, log = () => {}) {
     }
 
     log('info', `Launching ${config.gameExePath}`);
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
     const child = spawn(
         config.gameExePath,
         [`--remote-debugging-port=${config.cdpPort}`, '--remote-allow-origins=*'],
-        { detached: true, stdio: 'ignore', windowsHide: false }
+        { detached: true, stdio: 'ignore', windowsHide: false, env }
     );
     child.on('error', (error) => log('error', 'Game launch failed:', error.message));
     child.unref();
@@ -138,7 +178,7 @@ export class CdpClient {
     }
 
     async connect(timeoutMs = 15000) {
-        this.ws = new WebSocket(this.webSocketUrl);
+        this.ws = new WebSocketImpl(this.webSocketUrl);
 
         await new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error('CDP WebSocket connect timeout')), timeoutMs);
@@ -214,7 +254,7 @@ export class CdpClient {
     }
 
     async close() {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        if (this.ws && this.ws.readyState === 1) {
             this.ws.close();
         }
     }
