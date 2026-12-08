@@ -121,7 +121,7 @@ This is local/client-side only and may be corrected by the server on reconnect. 
 
 ## World-specific settings
 
-The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. Toggles persist in `localStorage` and are re-applied after reload. The current bundle registers **69 features** and exposes **58 F8 menu entries**.
+The **F8** menu shows all of these together, grouped by world. Toggles are clickable tickboxes, so you can enable several without closing the menu. Toggles persist in `localStorage` and are re-applied after reload. The current bundle registers **70 features** and exposes **59 F8 menu entries**.
 
 | World | F8 menu entry | Command | Effect |
 | --- | --- | --- | --- |
@@ -178,6 +178,7 @@ Free Pet Park pets are intentionally not included: purchases require a server re
 | Easy Kills | `easykills` | All enemy definitions have 1 HP and deal 1 damage on every map |
 | 100% Upgrade Stone Success | `upgestones` / `stone100` | Every upgrade stone has a 100% success rate, and Mystery stones always add their max positive stat |
 | Mystery Stone Stat | `stonestat` / `mysterystat` | Choose which stat Mystery stones increase instead of a random stat |
+| 6* Cardifier Universal Upgrade | `universalcardifier` / `cardifier6` | Spend one 6 Star Cardifier to advance any card from Lv 1-5 by one level |
 | Easy Guild Tasks | `guildtasks` | Every guild points claimboard task becomes “Defeat Monsters” and only needs 1 kill |
 | Crystal Mobs 100% Spawn | `crystalspawn` / `crystal` | Every `CrystalSpawn` / `CrystalSpawnCAP` roll returns success |
 | Free Guild Bonuses | `freeguild` / `guildbonuses` / `maxguild` | Every `GuildTasks[0]` bonus is kept at its `GuildBonuses` max rank locally |
@@ -187,6 +188,8 @@ Free Candy changes the local `TimeAway.Player` timer and consumes the candy loca
 Easy Kills rewrites monster HP/damage definitions live and keeps spawned monsters at 1 HP; the monster damage helper also returns 1. Existing HP and damage values are restored when you switch the toggle off or hot-reload the mod. Client-side only — the server may correct kills and drops. Implemented in `mods/easy-kills.js`.
 
 100% Upgrade Stone Success changes every `dStone` item definition's success chance to 100%, so weapon, armour, mystery, premium, and Tempest stones all succeed when applied to compatible equipment. It also forces Mystery stones to roll their full positive stat instead of a random positive or negative amount, and the **Mystery Stone Stat** dropdown selects which stat is increased (Weapon Power, STR, AGI, WIS, LUK, Unique 1, Unique 2, or Defence). The stat choice persists in `localStorage` and applies whenever the 100% toggle is on; turning the toggle off restores the game's original random chance, roll, and stat selection. Upgrades are still client-side only. Implemented in `mods/upgrade-stones.js` with in-memory `N.js` hooks applied by the launcher.
+
+6* Cardifier Universal Upgrade changes the card-menu upgrade tap so a 6 Star Cardifier (`OptionsListAccount[602]`) can be spent on any owned card from Lv 1 through Lv 5, advancing it one level. The 6 Star Cardifier icon and count are shown for those levels. Reaching Lv 6 also records the monster in the game's 5-star list, and Lv 6+ keeps its normal behaviour. Card upgrades are client-side and save normally. Implemented in `mods/universal-cardifier.js` with an in-memory `N.js` hook applied by the launcher.
 
 Easy Guild Tasks replaces all nine claimboard task slots with “Defeat Monsters”, lowers the requirement to 1, and makes every kill advance every slot so one monster completes the whole board. It re-applies after a weekly task reroll and restores the original task list when you switch it off. Implemented in `mods/guild-tasks.js`.
 

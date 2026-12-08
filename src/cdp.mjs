@@ -243,6 +243,82 @@ export function patchGameScript(source) {
         gemCostPattern.lastIndex = 0;
         patched = patched.replace(gemCostPattern, (_match, prefix, expression) => `${prefix}window.__idleonModFreeGemShop?1:${expression}`);
     }
+    // The 6 Star Cardifier (OptionsListAccount[602]) normally only upgrades a
+    // card at CardLv 6. The toggle adds a universal branch before the vanilla
+    // CardLv 4/5/6 handling so Lv 1-5 cards advance one level per Cardifier.
+    // CardLv 5 is handled separately because reaching CardLv 6 must also add
+    // the monster to OptionsListAccount[155] (the game's permanent 5-star
+    // record), just like the vanilla 5 Star Cardifier path. The border image
+    // follows CardLv, which the game recomputes from the updated card count.
+    const cardLvCall = 'x._customBlock_RunCodeOfTypeXforThingY("CardLv",""+h.string(this._GenINFO[23]))';
+    const universalCardLoop = (borderExpression, extraMutation) =>
+        'if(.5<c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602]))for(' +
+        'a.engine.getGameAttribute("OptionsListAccount")[602]=Math.round(c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602])-1),' +
+        's=a.engine.getGameAttribute("Cards")[0],' +
+        'i=""+h.string(this._GenINFO[23]),' +
+        '_=c.asNumber(a.engine.getGameAttribute("Cards")[0].h[""+h.string(this._GenINFO[23])])+(x._customBlock_RunCodeOfTypeXforThingY("CardsTillNextLV",""+h.string(this._GenINFO[23]))+2),' +
+        's.h[i]=_,' +
+        extraMutation +
+        'r=0,o=this._UIinventory7[35].length;r<o;)' +
+        'if(this._DRI=_=r++,this._GenINFO[36][0|this._DRI][0]==this._GenINFO[23]&&1==this._UIinventoryOn7[35][_]){' +
+        'this._DummyNumber=this._UIinventory7[35][0|this._DRI].get_y()/a.SCALE,' +
+        'c.removeImage(this._UIinventory7[35][0|this._DRI]),' +
+        `this._UIinventory7[35][0|this._DRI]=k._customBlock_addImgInst(${borderExpression}),` +
+        'c.attachImageToActor(this._UIinventory7[35][0|this._DRI],this.actor,404+31*(_-8*Math.floor(_/8)),Math.ceil(this._DummyNumber+1),1),' +
+        'c.setOrderForImage(this._UIinventory7[35][0|this._DRI],c.getOrderForImage(this._UIinventory7[32])-1);' +
+        'break}';
+
+    const cardTapAnchor = 'if("Blank"!=this._GenINFO[23])if(4==' + cardLvCall + ')';
+    const cardTapApplied = 'if(window.__idleonModUniversalCardifier&&5==' + cardLvCall;
+    if (!patched.includes(cardTapApplied)) {
+        if (!patched.includes(cardTapAnchor)) {
+            throw new Error('Could not find the Card upgrade handler in N.js');
+        }
+        const cardTapReplacement =
+            'if("Blank"!=this._GenINFO[23])if(window.__idleonModUniversalCardifier&&5==' + cardLvCall + '){' +
+            universalCardLoop(
+                '"CardsBorder6.png"',
+                'a.engine.getGameAttribute("OptionsListAccount")[155]=h.string(a.engine.getGameAttribute("OptionsListAccount")[155])+(","+h.string(this._GenINFO[23])),'
+            ) +
+            '}else if(window.__idleonModUniversalCardifier&&1<=' + cardLvCall + '&&4>=' + cardLvCall + '){' +
+            universalCardLoop('"CardsBorder"+' + cardLvCall + '+".png"', '') +
+            '}else if(4==' + cardLvCall + ')';
+        patched = patched.replace(cardTapAnchor, cardTapReplacement);
+    }
+
+    const cardDisplayUniversal =
+        'window.__idleonModUniversalCardifier&&1<=' + cardLvCall + '&&5>=' + cardLvCall +
+        '&&(e.setFont(c.getFont(544)),e.drawString("材",666,430),' +
+        '0==a.engine.getGameAttribute("OptionsListAccount")[602]&&e.drawString("美",888,434),' +
+        'e.setFont(c.getFont(319)),' +
+        'e.drawString(""+Math.round(c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602])),852,438))';
+    const cardDisplayAnchor = '"TAP_HERE_TO_UNEQUIP":(4==';
+    const cardDisplayApplied = '"TAP_HERE_TO_UNEQUIP":(window.__idleonModUniversalCardifier';
+    if (!patched.includes(cardDisplayApplied)) {
+        if (!patched.includes(cardDisplayAnchor)) {
+            throw new Error('Could not find the Card upgrade display in N.js');
+        }
+        patched = patched.replace(cardDisplayAnchor, '"TAP_HERE_TO_UNEQUIP":(' + cardDisplayUniversal + ',4==');
+    }
+
+    const vanillaFourDisplayAnchor = '4==' + cardLvCall + '&&(e.setFont(c.getFont(544)),e.drawString("R",664,430)';
+    const vanillaFourDisplayApplied = '!window.__idleonModUniversalCardifier&&' + vanillaFourDisplayAnchor;
+    if (!patched.includes(vanillaFourDisplayApplied)) {
+        if (!patched.includes(vanillaFourDisplayAnchor)) {
+            throw new Error('Could not find the Lv 4 Card upgrade display in N.js');
+        }
+        patched = patched.replace(vanillaFourDisplayAnchor, vanillaFourDisplayApplied);
+    }
+
+    const vanillaFiveDisplayAnchor = '5==' + cardLvCall + '&&(e.setFont(c.getFont(544)),e.drawString("0",666,430)';
+    const vanillaFiveDisplayApplied = '!window.__idleonModUniversalCardifier&&' + vanillaFiveDisplayAnchor;
+    if (!patched.includes(vanillaFiveDisplayApplied)) {
+        if (!patched.includes(vanillaFiveDisplayAnchor)) {
+            throw new Error('Could not find the Lv 5 Card upgrade display in N.js');
+        }
+        patched = patched.replace(vanillaFiveDisplayAnchor, vanillaFiveDisplayApplied);
+    }
+
     if (!patched.includes('window.__idleonGame=')) {
         patched = patched.replace(pattern, 'window.__idleonGame=$1;$&');
     }
