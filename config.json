@@ -16,7 +16,6 @@
     "mods/map-browser.js",
     "mods/give-item.js",
     "mods/quest-log.js",
-    "mods/bundles.js",
     "mods/skill-levels.js",
     "mods/inventory-editor.js",
     "mods/status-menu.js",
