@@ -8,11 +8,11 @@
 
     const api = window.IdleonMod;
     const WORKBENCH_HOLDER_KEY = 'scripts.ActorEvents_345';
-    const TOWN_MAP = 100;
     const OVERLAY_ID = 'idleon-mod-death-note';
 
     let enabled = false;
     let root = null;
+    let header = null;
     let summary = null;
     let rows = null;
     let lastRenderKey = null;
@@ -54,34 +54,25 @@
         return Math.round(number).toLocaleString();
     }
 
-    function getGroupIndex(lists) {
+    function getGroupIndex(lists, map) {
         const groups = lists && lists.DeathNoteMobs;
-        if (!Array.isArray(groups)) {
-            return 2;
+        if (!Array.isArray(groups) || groups.length === 0) {
+            return 0;
         }
-        for (let index = 0; index < groups.length; index += 1) {
-            const group = groups[index];
-            if (!Array.isArray(group)) {
-                continue;
-            }
-            const inW3 = group.some((name) => {
-                const mapIndex = lists.MapAFKtarget.indexOf(name);
-                return mapIndex >= 0 && Math.floor(mapIndex / 50) === 2;
-            });
-            if (inW3) {
-                return index;
-            }
+        const worldIndex = Math.max(0, Math.min(groups.length - 1, Math.floor(Number(map) / 50)));
+        if (Array.isArray(groups[worldIndex])) {
+            return worldIndex;
         }
-        return 2;
+        return 0;
     }
 
-    function collectDeathNote(groups) {
+    function collectDeathNote() {
         const lists = api.getCList();
         const gga = api.getGGA();
         if (!lists || !gga) {
             return null;
         }
-        const groupIndex = getGroupIndex(lists);
+        const groupIndex = getGroupIndex(lists, api.getCurrentMapId());
         const group = lists.DeathNoteMobs[groupIndex] || [];
         const seen = new Set();
         const mobs = [];
@@ -106,15 +97,14 @@
 
         mobs.sort((a, b) => b.kills - a.kills);
         const rank = safeCall(getWorkbench() && getWorkbench()._customBlock_WorkbenchStuff, ['DeathNoteRank', totalKills, 0]);
-        return { mobs, totalKills, rank: Number(rank) };
+        return { mobs, totalKills, rank: Number(rank), groupIndex };
     }
 
     function render() {
         if (!root) {
             return;
         }
-        const map = Number(api.getCurrentMapId());
-        if (!enabled || map !== TOWN_MAP) {
+        if (!enabled) {
             root.style.display = 'none';
             lastRenderKey = null;
             return;
@@ -128,12 +118,15 @@
 
         // The HUD tick runs every second, but kill counts usually do not.
         // Skip detach/reappend work when the rendered values are unchanged.
-        const key = JSON.stringify([data.rank, data.totalKills, data.mobs]);
+        const key = JSON.stringify([data.groupIndex, data.rank, data.totalKills, data.mobs]);
         if (key === lastRenderKey) {
             root.style.display = 'flex';
             return;
         }
         lastRenderKey = key;
+        if (header) {
+            header.textContent = `☠ Death Note — World ${data.groupIndex + 1}`;
+        }
         summary.textContent = `☠ Rank ${Number.isFinite(data.rank) ? data.rank : 0}  •  ${formatNumber(data.totalKills)} kills`;
         rows.textContent = '';
         for (const mob of data.mobs) {
@@ -191,14 +184,16 @@
             userSelect: 'none',
         });
 
-        const header = document.createElement('div');
-        header.textContent = '☠ Death Note — World 3';
-        Object.assign(header.style, {
+        const headerEl = document.createElement('div');
+        headerEl.textContent = '☠ Death Note';
+        Object.assign(headerEl.style, {
             padding: '6px 9px',
             borderBottom: '1px solid rgba(140, 180, 255, 0.25)',
             color: '#ff9b9b',
             fontWeight: 'bold',
         });
+
+        header = headerEl;
 
         summary = document.createElement('div');
         Object.assign(summary.style, {
@@ -213,8 +208,7 @@
             overflowY: 'auto',
         });
 
-        root.append(header, summary, rows);
-        (document.body || document.documentElement).appendChild(root);
+        root.append(header, summary, rows);        (document.body || document.documentElement).appendChild(root);
     }
 
     function buildWhenReady() {
@@ -234,25 +228,25 @@
     function toggle() {
         enabled = !enabled;
         render();
-        api.log(`W3 Death Note HUD ${enabled ? 'enabled' : 'disabled'}${enabled ? ': visible in Frostbite Tundra (map 100)' : ''}`);
+        api.log(`Death Note HUD ${enabled ? 'enabled' : 'disabled'}${enabled ? ': showing the current world group' : ''}`);
     }
 
     buildWhenReady();
 
-    api.command('deathnote', toggle, 'show the World 3 town Death Note kill HUD', { world: 'W3' });
-    api.command('deathnotehud', toggle, 'show the World 3 town Death Note kill HUD', { world: 'W3' });
-    api.menu('W3 Death Note HUD', toggle, 'show skulls and kill counts in Frostbite Tundra (map 100)', { world: 'W3' });
+    api.command('deathnote', toggle, 'show the current world Death Note kill HUD', { world: 'all' });
+    api.command('deathnotehud', toggle, 'show the current world Death Note kill HUD', { world: 'all' });
+    api.menu('Death Note HUD', toggle, 'show skulls and kill counts in every world', { world: 'all' });
     api.feature({
-        name: 'W3 Death Note HUD',
-        world: 'W3',
+        name: 'Death Note HUD',
+        world: 'all',
         active: () => enabled,
         status() {
             const data = collectDeathNote();
             return [
-                `W3 Death Note HUD: ${enabled ? 'ON' : 'OFF'}`,
-                data ? `Total kills: ${formatNumber(data.totalKills)}, rank: ${data.rank}` : '',
-                `Shown only in Frostbite Tundra (map ${TOWN_MAP})`,
-                'Toggle via F8 menu > W3 Death Note HUD',
+                `Death Note HUD: ${enabled ? 'ON' : 'OFF'}`,
+                data ? `World ${data.groupIndex + 1}, total kills: ${formatNumber(data.totalKills)}, rank: ${data.rank}` : '',
+                'Visible in every world',
+                'Toggle via F8 menu > Death Note HUD',
             ];
         },
     });
@@ -261,9 +255,9 @@
 
     api.feature({
         name: 'Death Note HUD',
-        world: 'W3',
+        world: 'all',
         setup() {
-            api.log('Death Note HUD ready: F8 menu > W3 Death Note HUD');
+            api.log('Death Note HUD ready: F8 menu > Death Note HUD');
         },
     });
 
@@ -271,6 +265,7 @@
         enabled = false;
         root && root.remove();
         root = null;
+        header = null;
         lastRenderKey = null;
     });
 })();

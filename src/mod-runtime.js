@@ -232,6 +232,66 @@
         }
     }
 
+    // Lets an overlay window be dragged by its header, the same way the main
+    // menu title bar moves the menu. Works with any element that is positioned
+    // with position: fixed (the overlays are centered with a transform, which
+    // is replaced by explicit left/top coordinates on the first drag).
+    function makeDraggable(element, handle) {
+        if (!element || !handle || typeof handle.addEventListener !== 'function') {
+            return () => {};
+        }
+        let drag = null;
+
+        function onMouseUp() {
+            drag = null;
+            window.removeEventListener('mousemove', onMouseMove, true);
+            window.removeEventListener('mouseup', onMouseUp, true);
+        }
+
+        function onMouseMove(event) {
+            if (!drag) {
+                return;
+            }
+            const width = Math.min(Number(element.offsetWidth) || 0, 80);
+            const maxLeft = Math.max(0, (Number(window.innerWidth) || 0) - width);
+            const maxTop = Math.max(0, (Number(window.innerHeight) || 0) - 40);
+            const left = Math.max(0, Math.min(maxLeft, drag.left + (Number(event.clientX) || 0) - drag.startX));
+            const top = Math.max(0, Math.min(maxTop, drag.top + (Number(event.clientY) || 0) - drag.startY));
+            element.style.left = `${Math.round(left)}px`;
+            element.style.top = `${Math.round(top)}px`;
+        }
+
+        function onMouseDown(event) {
+            if (!event || event.button !== 0) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            const rect = typeof element.getBoundingClientRect === 'function'
+                ? element.getBoundingClientRect()
+                : { left: 0, top: 0 };
+            element.style.transform = 'none';
+            element.style.left = `${Math.round(Number(rect.left) || 0)}px`;
+            element.style.top = `${Math.round(Number(rect.top) || 0)}px`;
+            drag = {
+                startX: Number(event.clientX) || 0,
+                startY: Number(event.clientY) || 0,
+                left: Number(rect.left) || 0,
+                top: Number(rect.top) || 0,
+            };
+            window.addEventListener('mousemove', onMouseMove, true);
+            window.addEventListener('mouseup', onMouseUp, true);
+        }
+
+        handle.addEventListener('mousedown', onMouseDown);
+        const cleanup = () => {
+            onMouseUp();
+            handle.removeEventListener('mousedown', onMouseDown);
+        };
+        cleanups.push(cleanup);
+        return cleanup;
+    }
+
     // Toggle persistence: menu entries that also have a matching feature with
     // an active() probe are treated as on/off switches. Their state is saved to
     // localStorage after every command/menu action and re-applied after load.
@@ -693,6 +753,7 @@
         hideOverlays,
         registerMainMenu,
         showMainMenu,
+        makeDraggable,
         waitFor,
         getGame,
         getEngine,

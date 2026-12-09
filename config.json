@@ -15,6 +15,7 @@
     "mods/mod-menu.js",
     "mods/map-browser.js",
     "mods/give-item.js",
+    "mods/quest-log.js",
     "mods/skill-levels.js",
     "mods/inventory-editor.js",
     "mods/status-menu.js",
@@ -38,7 +39,6 @@
     "mods/death-note.js",
     "mods/dungeon-tweaks.js",
     "mods/summoning-free.js",
-    "mods/spelunking-free.js",
-    "mods/guild-bonuses.js"
+    "mods/spelunking-free.js"
   ]
 }

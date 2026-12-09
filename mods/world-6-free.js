@@ -255,6 +255,50 @@
         },
     });
 
+    const FARM_TIERS = [
+        { label: 'Basic', tier: 0 },
+        { label: 'Earthy', tier: 1 },
+        { label: 'Bulbo', tier: 2 },
+        { label: 'Sushi', tier: 3 },
+        { label: 'Mushie', tier: 4 },
+        { label: 'Glassy', tier: 5 },
+        { label: 'Medal', tier: 6 },
+    ];
+    const CROPS_PER_TIER_CLICK = 1000000;
+
+    function addCropsForTier(tierIndex) {
+        const gga = api.getGGA();
+        const lists = api.getCList();
+        const seedInfo = lists && lists.SeedInfo;
+        const crop = gga && gga.FarmCrop && gga.FarmCrop.h;
+        if (!Array.isArray(seedInfo) || !crop) {
+            api.log('Farm crops not available yet');
+            return;
+        }
+        let crops = 0;
+        for (const row of seedInfo) {
+            if (Number(row && row[1]) !== tierIndex) {
+                continue;
+            }
+            const first = Number(row[2]);
+            const last = Number(row[3]);
+            for (let id = first; id <= last; id++) {
+                crop[id] = Number(crop[id] || 0) + CROPS_PER_TIER_CLICK;
+                crops++;
+            }
+        }
+        api.log(`Added ${CROPS_PER_TIER_CLICK.toLocaleString()} to each of ${crops} crops in the ${FARM_TIERS[tierIndex] ? FARM_TIERS[tierIndex].label : tierIndex} tier`);
+    }
+
+    for (const { label, tier } of FARM_TIERS) {
+        api.menu(
+            `Farm: ${label} +1M`,
+            () => addCropsForTier(tier),
+            `add 1,000,000 of every ${label} tier crop`,
+            { world: 'W6', keepOpen: true },
+        );
+    }
+
     api.feature({
         name: 'World 6 Freebies',
         world: 'W6',

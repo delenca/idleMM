@@ -29,12 +29,44 @@
         'RatShopCost',
         'AcornShopCost',
     ]);
+    // Every currency cost returned by _customBlock_Holes / _customBlock_Holes2
+    // (buildings, measurements, the well, bells, harp, jars, temple torches,
+    // fountain, marbleizing, lamp wishes and the Cglunko cavern).
+    const FREE_HOLES_COST_TYPES = new Set([
+        'BuildCost',
+        'MeasurementCost',
+        'WellOpal_cost',
+        'BellCosts',
+        'HarpNewNote_Cost',
+        'JarNewJar_Cost',
+        'TempleTorchCost',
+        'Fountain_OpalCost',
+        'Cost_FountainUPG',
+        'LampWishCost',
+        'Cglunko_upgCost',
+        'Fount_MarbleizeCost',
+    ]);
+    // Matching "can I afford it" checks so every upgrade button is enabled.
+    const FREE_HOLES_AFFORD_TYPES = new Set([
+        'CanWeAffordCreate',
+        'CanWeAffordMeasurement',
+        'BellUpgAfford',
+        'CanWeAfford_Harp',
+        'CanWeAfford_Jar',
+        'CanWeAfford_Well',
+        'CanWeAffordTemple',
+        'CanWeAfford_Fountain',
+        'CanWeAfford_FountainUPG',
+        'CanWeAfford_Marbleize',
+    ]);
 
     let fastSailingEnabled = false;
     let freeCrewEnabled = false;
     let freeGamingEnabled = false;
     let easyPaletteEnabled = false;
+    let snailAlwaysEnabled = false;
     let holeFreeEnabled = false;
+    let roomBoostEnabled = false;
 
     let sailingOriginal = null;
     let sailingPatched = null;
@@ -42,6 +74,8 @@
     let gamingPatched = null;
     let holesOriginal = null;
     let holesPatched = null;
+    let holesMainOriginal = null;
+    let holesMainPatched = null;
 
     function getHolder(key) {
         const game = api.getGame();
@@ -148,6 +182,11 @@
             if (easyPaletteEnabled && type === 'PaletteLuck') {
                 return PALETTE_LUCK;
             }
+            if (snailAlwaysEnabled && type === 'SnailStuff' && Number(args[1]) === 0) {
+                // SnailStuff 0 is the Snail upgrade success chance, rolled as
+                // randomFloat() < chance. 1 always succeeds.
+                return 1;
+            }
             return gamingOriginal.apply(this, args);
         };
         gamingPatched[GAMING_FLAG] = true;
@@ -156,7 +195,7 @@
     }
 
     function restoreGamingPatch() {
-        if (freeGamingEnabled || easyPaletteEnabled) {
+        if (freeGamingEnabled || easyPaletteEnabled || snailAlwaysEnabled) {
             return;
         }
         const holder = getHolder(GAMING_HOLDER_KEY);
@@ -168,41 +207,80 @@
         gamingPatched = null;
     }
 
+    function holesCostOverride(type) {
+        if (FREE_HOLES_COST_TYPES.has(type)) {
+            return 0;
+        }
+        if (FREE_HOLES_AFFORD_TYPES.has(type)) {
+            return 1;
+        }
+        return null;
+    }
+
     function ensureHolesPatch() {
         const holder = getHolder(HOLES_HOLDER_KEY);
         const current = holder && holder._customBlock_Holes2;
-        if (!holder || typeof current !== 'function') {
+        const currentMain = holder && holder._customBlock_Holes;
+        if (!holder || typeof current !== 'function' || typeof currentMain !== 'function') {
             api.log('The_Hole upgrade function not available yet');
             return false;
         }
-        if (current[HOLES_FLAG]) {
+        if (current[HOLES_FLAG] && currentMain[HOLES_FLAG]) {
             return true;
         }
 
         holesOriginal = current;
         holesPatched = function (...args) {
-            if (
-                holeFreeEnabled &&
-                String(args[0]) === 'Cglunko_upgCost' &&
-                Number(api.getCurrentMapId()) === 216
-            ) {
-                return 0;
+            if (holeFreeEnabled) {
+                const override = holesCostOverride(String(args[0]));
+                if (override !== null) {
+                    return override;
+                }
             }
             return holesOriginal.apply(this, args);
         };
         holesPatched[HOLES_FLAG] = true;
         holder._customBlock_Holes2 = holesPatched;
+
+        holesMainOriginal = currentMain;
+        holesMainPatched = function (...args) {
+            if (roomBoostEnabled && String(args[0]) === 'MotherlodeEffBase') {
+                // The cavern room monsters (Motherlode, Bug14, MotherlodeTREE,
+                // MotherlodeFISH) use this as their Defence. A tiny value lets
+                // any hit connect and kill them while keeping the ore-value
+                // formula finite.
+                return 1;
+            }
+            if (holeFreeEnabled) {
+                const override = holesCostOverride(String(args[0]));
+                if (override !== null) {
+                    return override;
+                }
+            }
+            return holesMainOriginal.apply(this, args);
+        };
+        holesMainPatched[HOLES_FLAG] = true;
+        holder._customBlock_Holes = holesMainPatched;
         return true;
     }
 
     function restoreHolesPatch() {
+        if (holeFreeEnabled || roomBoostEnabled) {
+            return;
+        }
         const holder = getHolder(HOLES_HOLDER_KEY);
         const current = holder && holder._customBlock_Holes2;
         if (holder && holesOriginal && (current === holesPatched || (current && current[HOLES_FLAG]))) {
             holder._customBlock_Holes2 = holesOriginal;
         }
+        const currentMain = holder && holder._customBlock_Holes;
+        if (holder && holesMainOriginal && (currentMain === holesMainPatched || (currentMain && currentMain[HOLES_FLAG]))) {
+            holder._customBlock_Holes = holesMainOriginal;
+        }
         holesOriginal = null;
         holesPatched = null;
+        holesMainOriginal = null;
+        holesMainPatched = null;
     }
 
     function sampleSailing(type, args = []) {
@@ -373,14 +451,112 @@
         },
     });
 
-    const stopFreeCavern16 = makeToggle({
-        featureName: 'Free Cavern 16 Upgrades',
-        commands: ['freecavern16', 'freeholeupg'],
-        menuName: 'Free Cavern 16 Upgrades',
-        description: 'free The_Hole Cavern 16 (Cglunko) upgrades while inside map 216',
+    const stopSnail = makeToggle({
+        featureName: 'Gaming Snail Always Succeeds',
+        commands: ['snailwin', 'easysnail', 'snailsuccess'],
+        menuName: 'Gaming Snail Always Succeeds',
+        description: 'every Gaming Snail upgrade succeeds',
         sample() {
-            const cost = safeCall(getHolder(HOLES_HOLDER_KEY), '_customBlock_Holes2', ['Cglunko_upgCost', 0, 0]);
-            return cost === null ? null : `Cavern 16 upgrade cost: ${cost}`;
+            const success = sampleGaming('SnailStuff', [0, 0]);
+            const reset = sampleGaming('SnailStuff', [1, 0]);
+            if (success === null) {
+                return null;
+            }
+            return `Success / reset chance: ${success} / ${reset}`;
+        },
+        apply(on) {
+            snailAlwaysEnabled = on;
+            if (on) {
+                if (!ensureGamingPatch()) {
+                    snailAlwaysEnabled = false;
+                    return false;
+                }
+                return true;
+            }
+            restoreGamingPatch();
+            return true;
+        },
+    });
+
+    let logNoSkullEnabled = false;
+    let logReadyEnabled = false;
+
+    const stopNoSkullCards = makeToggle({
+        featureName: 'Gaming Log No Skull Cards',
+        commands: ['noskullcards', 'logwin', 'easylog'],
+        menuName: 'Gaming Log No Skull Cards',
+        description: 'no skull cards for rounds 1-10; turns itself off after round 10',
+        sample() {
+            return `No skull cards: ${logNoSkullEnabled ? 'on' : 'off'}`;
+        },
+        apply(on) {
+            logNoSkullEnabled = on;
+            window.__idleonModNoSkullCards = on;
+            return true;
+        },
+    });
+
+    api.onTick(() => {
+        // The N.js hook clears the flag after round 10; switch the toggle off
+        // so the menu reflects it.
+        if (logNoSkullEnabled && !window.__idleonModNoSkullCards) {
+            stopNoSkullCards();
+        }
+    }, 1000);
+
+    const LOG_CHARGE_READY = 80000;
+
+    function fillLogCharge() {
+        // GamingSprout[30][1] is the Log charge; the Log opens once it is full.
+        const gga = api.getGGA();
+        const row = gga && gga.GamingSprout && gga.GamingSprout[30];
+        if (!row || typeof row.length !== 'number' || row.length < 2) {
+            return false;
+        }
+        if (Number(row[1]) < LOG_CHARGE_READY) {
+            row[1] = LOG_CHARGE_READY;
+        }
+        return true;
+    }
+
+    const stopLogReady = makeToggle({
+        featureName: 'Gaming Log Always Ready',
+        commands: ['logready'],
+        menuName: 'Gaming Log Always Ready',
+        description: 'keep the Gaming Log charge full so it can always be opened',
+        sample() {
+            const gga = api.getGGA();
+            const row = gga && gga.GamingSprout && gga.GamingSprout[30];
+            return row ? `Log charge: ${row[1]} / ${LOG_CHARGE_READY}` : null;
+        },
+        apply(on) {
+            logReadyEnabled = on;
+            if (on) {
+                fillLogCharge();
+            }
+            return true;
+        },
+    });
+
+    api.onTick(() => {
+        if (logReadyEnabled) {
+            fillLogCharge();
+        }
+    }, 1000);
+
+    const stopFreeCavern = makeToggle({
+        featureName: 'Free Cavern Upgrades',
+        commands: ['freecavern', 'freecavern16', 'freeholeupg'],
+        menuName: 'Free Cavern Upgrades',
+        description: 'free every upgrade inside The Hole / Cavern',
+        sample() {
+            const build = safeCall(getHolder(HOLES_HOLDER_KEY), '_customBlock_Holes', ['BuildCost', 0, 0]);
+            const measure = safeCall(getHolder(HOLES_HOLDER_KEY), '_customBlock_Holes', ['MeasurementCost', 0, 0]);
+            const cglunko = safeCall(getHolder(HOLES_HOLDER_KEY), '_customBlock_Holes2', ['Cglunko_upgCost', 0, 0]);
+            if (build === null) {
+                return null;
+            }
+            return `Build / measurement / Cglunko: ${build} / ${measure} / ${cglunko}`;
         },
         apply(on) {
             if (on) {
@@ -397,11 +573,142 @@
         },
     });
 
+    const stopInstantRooms = makeToggle({
+        featureName: 'Instant Cavern Rooms',
+        commands: ['cavernrooms', 'instantcavern'],
+        menuName: 'Instant Cavern Rooms',
+        description: 'fill the Mining/Logging/Fishing/Catching cavern rooms so one click completes them',
+        sample() {
+            const holder = getHolder(HOLES_HOLDER_KEY);
+            const mining = safeCall(holder, '_customBlock_Holes', ['TotalOreREQ', 0, 0]);
+            const catching = safeCall(holder, '_customBlock_Holes', ['TotalOreREQ', 1, 0]);
+            if (mining === null) {
+                return null;
+            }
+            return `Ore needed (Mining/Catching): ${mining} / ${catching}`;
+        },
+        apply(on) {
+            roomBoostEnabled = on;
+            if (on) {
+                if (!ensureHolesPatch()) {
+                    roomBoostEnabled = false;
+                    return false;
+                }
+                return true;
+            }
+            restoreHolesPatch();
+            return true;
+        },
+    });
+
+    api.onTick(() => {
+        if (!roomBoostEnabled) {
+            return;
+        }
+        const gga = api.getGGA();
+        const holder = getHolder(HOLES_HOLDER_KEY);
+        if (!gga || Number(gga.CurrentMap) !== 216 || !Array.isArray(gga.Holes)) {
+            return;
+        }
+        const ore = gga.Holes[11];
+        if (!Array.isArray(ore)) {
+            return;
+        }
+        for (let room = 0; room < 4; room++) {
+            const required = safeCall(holder, '_customBlock_Holes', ['TotalOreREQ', room, 0]);
+            if (required !== null && Number(ore[2 * room]) < Number(required)) {
+                ore[2 * room] = Number(required);
+            }
+        }
+    }, 1000);
+
+    const GIVE_HOLDER_KEYS = ['scripts.ActorEvents_124', 'scripts.ActorEvents_266'];
+    const GIVE_FN = '_customBlock_GiveItem';
+    const SLAB_STACK_QUANTITY = 1000000;
+
+    function getGiveFn() {
+        const game = api.getGame();
+        if (!game) {
+            return null;
+        }
+        for (const key of GIVE_HOLDER_KEYS) {
+            const holder = game[key];
+            if (holder && typeof holder[GIVE_FN] === 'function') {
+                return holder[GIVE_FN];
+            }
+        }
+        return null;
+    }
+
+    function nextMissingSlabItem() {
+        const gga = api.getGGA();
+        const lists = api.getCList();
+        const order = lists && lists.SlabItemSort;
+        const owned = gga && gga.Cards && gga.Cards[1];
+        if (!order || typeof order.length !== 'number' || !owned || typeof owned.length !== 'number') {
+            return null;
+        }
+        const have = new Set();
+        for (let i = 0; i < owned.length; i++) {
+            have.add(String(owned[i]));
+        }
+        for (let i = 0; i < order.length; i++) {
+            const name = String(order[i]);
+            if (!have.has(name)) {
+                return name;
+            }
+        }
+        return '';
+    }
+
+    function giveNextSlabItem() {
+        const item = nextMissingSlabItem();
+        if (item === null) {
+            api.log('Slab: item data not available yet');
+            return;
+        }
+        if (item === '') {
+            api.log('Slab: every item is already collected');
+            return;
+        }
+        const give = getGiveFn();
+        if (!give) {
+            api.log('Slab: Give Item helper is unavailable in this game build');
+            return;
+        }
+        const defs = api.getItemDefs();
+        const def = defs && defs[item] && defs[item].h;
+        const typeGen = def ? String(def.typeGen == null ? '' : def.typeGen) : '';
+        // "a" types (equipment, obols, ...) cap at 1 per slot, everything else stacks.
+        const quantity = typeGen.charAt(0) === 'a' ? 1 : SLAB_STACK_QUANTITY;
+        const gga = api.getGGA();
+        const saved = gga ? { dummyText2: gga.DummyText2, menuType2: gga.MenuType2 } : null;
+        try {
+            if (gga) {
+                gga.DummyText2 = '';
+                gga.MenuType2 = 0;
+            }
+            give(item, quantity);
+            api.log(`Slab: added ${quantity.toLocaleString('en-US')} x ${item}`);
+        } catch (error) {
+            api.log(`Slab: failed to add ${item}: ${error.message}`);
+        } finally {
+            if (gga && saved) {
+                gga.DummyText2 = saved.dummyText2;
+                gga.MenuType2 = saved.menuType2;
+            }
+        }
+    }
+
+    api.command('slabnext', giveNextSlabItem, 'give the next missing Slab item', { world: 'W5' });
+    api.command('nextslab', giveNextSlabItem, 'give the next missing Slab item', { world: 'W5' });
+    api.menu('Slab: Next Missing Item', giveNextSlabItem, 'give the next missing Slab item (1M if stackable)', { world: 'W5', keepOpen: true });
+
     api.feature({
         name: 'World 5 Freebies',
         world: 'W5',
         setup() {
-            api.log('World 5 settings ready: F8 menu > Fast Sailing / Free Crew Upgrades / Free Gaming Upgrades / Easy Palette Unlocks / Free Cavern 16 Upgrades');
+            api.log('World 5 settings ready: F8 menu > Fast Sailing / Free Crew Upgrades / Free Gaming Upgrades / Easy Palette Unlocks / Gaming Snail Always Succeeds / Gaming Log No Skull Cards / Gaming Log Always Ready / Free Cavern Upgrades / Instant Cavern Rooms');
         },
     });
 
@@ -410,7 +717,11 @@
         stopFreeCrew();
         stopFreeGaming();
         stopEasyPalette();
-        stopFreeCavern16();
+        stopSnail();
+        stopNoSkullCards();
+        stopLogReady();
+        stopFreeCavern();
+        stopInstantRooms();
         restoreSailingPatch();
         restoreGamingPatch();
         restoreHolesPatch();

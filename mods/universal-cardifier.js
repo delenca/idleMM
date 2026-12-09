@@ -8,11 +8,13 @@
 
     const api = window.IdleonMod;
     const FLAG = '__idleonModUniversalCardifier';
+    const FREE_FLAG = '__idleonModFreeCardifier';
     const SIX_STAR_INDEX = 602;
     let enabled = false;
 
     function syncFlag() {
         window[FLAG] = enabled;
+        window[FREE_FLAG] = enabled;
     }
 
     function sixStarCount() {
@@ -28,7 +30,7 @@
     function enable() {
         enabled = true;
         syncFlag();
-        api.log('6* Cardifier Universal Upgrade enabled: Lv 1-5 cards advance one level per 6 Star Cardifier');
+        api.log('6* Cardifier Universal Upgrade enabled: Lv 1-5 cards advance one level per 6 Star Cardifier, free of charge');
         return true;
     }
 
@@ -47,10 +49,10 @@
         }
     }
 
-    api.command('universalcardifier', toggle, 'spend 6 Star Cardifiers on any card from Lv 1 to Lv 5', { world: 'all' });
-    api.command('cardifier6', toggle, 'spend 6 Star Cardifiers on any card from Lv 1 to Lv 5', { world: 'all' });
+    api.command('universalcardifier', toggle, 'advance any card Lv 1-5 one free level', { world: 'all' });
+    api.command('cardifier6', toggle, 'advance any card Lv 1-5 one free level', { world: 'all' });
 
-    api.menu('6* Cardifier Universal Upgrade', toggle, 'advance any card Lv 1-5 one level per 6 Star Cardifier', { world: 'all' });
+    api.menu('6* Cardifier Universal Upgrade', toggle, 'advance any card Lv 1-5 one level for free', { world: 'all' });
 
     api.feature({
         name: '6* Cardifier Universal Upgrade',
@@ -59,7 +61,7 @@
         status() {
             return [
                 `6* Cardifier Universal Upgrade: ${enabled ? 'ON' : 'OFF'}`,
-                'Cards Lv 1-5 advance one level per 6 Star Cardifier',
+                'Cards Lv 1-5 advance one level per 6 Star Cardifier, free of charge',
                 `6 Star Cardifiers held: ${sixStarCount()}`,
                 'Toggle via F8 menu > 6* Cardifier Universal Upgrade',
             ];

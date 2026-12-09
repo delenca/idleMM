@@ -336,6 +336,45 @@
         return match ? 100 + Number(match[1]) : 999;
     }
 
+    // Global settings are shown in a deliberate order so related entries sit
+    // together (windows, then item actions, guild, Gem Shop family, general
+    // cheats). Anything not listed falls back to alphabetical order.
+    const GLOBAL_ITEM_ORDER = [
+        'Teleport',
+        'Give Item',
+        'Quest Log',
+        'Skill / Class Levels',
+        'Inventory Editor',
+        'Death Note HUD',
+        'Double Money',
+        'Give Statues',
+        'Statue Amount',
+        'Slab: Next Missing Item',
+        'Easy Guild Tasks',
+        'Guild Point Multiplier',
+        'Guild Point Multiplier Value',
+        'Free Gem Shop',
+        'Limited Specials 99 Stock',
+        'Mystery Stone Stat',
+        '100% Upgrade Stone Success',
+        '6* Cardifier Universal Upgrade',
+        'Free Candy',
+        'Free Candy Hours',
+        'Free Crafting',
+        'Free Shops',
+        'Easy Kills',
+        'Guaranteed Observations',
+        'Crystal Mobs 100% Spawn',
+        'Free Arcade Gold Ball Shop',
+    ];
+    const GLOBAL_ITEM_RANK = new Map(GLOBAL_ITEM_ORDER.map((name, index) => [name, index]));
+
+    function compareGlobalItems(a, b) {
+        const rankA = GLOBAL_ITEM_RANK.has(a.name) ? GLOBAL_ITEM_RANK.get(a.name) : GLOBAL_ITEM_ORDER.length;
+        const rankB = GLOBAL_ITEM_RANK.has(b.name) ? GLOBAL_ITEM_RANK.get(b.name) : GLOBAL_ITEM_ORDER.length;
+        return rankA - rankB || a.name.localeCompare(b.name);
+    }
+
     function worldLabel(group) {
         if (group === 'Global') {
             return 'GLOBAL';
@@ -637,7 +676,9 @@
         const collapsible = !searchText;
         let rowIndex = 0;
         for (const group of orderedGroups) {
-            const groupItems = groups.get(group).slice().sort((a, b) => a.name.localeCompare(b.name));
+            const groupItems = groups.get(group).slice().sort(
+                group === 'Global' ? compareGlobalItems : (a, b) => a.name.localeCompare(b.name),
+            );
             const isCurrent = group === current;
             const collapsed = collapsible && collapsedGroups.has(group);
             const heading = document.createElement('div');

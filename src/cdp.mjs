@@ -251,9 +251,19 @@ export function patchGameScript(source) {
     // record), just like the vanilla 5 Star Cardifier path. The border image
     // follows CardLv, which the game recomputes from the updated card count.
     const cardLvCall = 'x._customBlock_RunCodeOfTypeXforThingY("CardLv",""+h.string(this._GenINFO[23]))';
-    const universalCardLoop = (borderExpression, extraMutation) =>
+    const universalCardGuard =
+        'if(window.__idleonModFreeCardifier||.5<c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602]))for(' +
+        'a.engine.getGameAttribute("OptionsListAccount")[602]=window.__idleonModFreeCardifier?a.engine.getGameAttribute("OptionsListAccount")[602]:Math.round(c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602])-1),';
+    const oldUniversalCardGuard =
         'if(.5<c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602]))for(' +
-        'a.engine.getGameAttribute("OptionsListAccount")[602]=Math.round(c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602])-1),' +
+        'a.engine.getGameAttribute("OptionsListAccount")[602]=Math.round(c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602])-1),';
+    if (patched.includes(oldUniversalCardGuard)) {
+        // Upgrade hooks from older CDP sessions that still always charged a
+        // 6 Star Cardifier and required one to be held.
+        patched = patched.replaceAll(oldUniversalCardGuard, universalCardGuard);
+    }
+    const universalCardLoop = (borderExpression, extraMutation) =>
+        universalCardGuard +
         's=a.engine.getGameAttribute("Cards")[0],' +
         'i=""+h.string(this._GenINFO[23]),' +
         '_=c.asNumber(a.engine.getGameAttribute("Cards")[0].h[""+h.string(this._GenINFO[23])])+(x._customBlock_RunCodeOfTypeXforThingY("CardsTillNextLV",""+h.string(this._GenINFO[23]))+2),' +
@@ -286,10 +296,15 @@ export function patchGameScript(source) {
         patched = patched.replace(cardTapAnchor, cardTapReplacement);
     }
 
+    const oldCardDisplayCharm = 'e.drawString("材",666,430),0==a.engine.getGameAttribute("OptionsListAccount")[602]';
+    const newCardDisplayCharm = 'e.drawString("材",666,430),!window.__idleonModFreeCardifier&&0==a.engine.getGameAttribute("OptionsListAccount")[602]';
+    if (!patched.includes(newCardDisplayCharm) && patched.includes(oldCardDisplayCharm)) {
+        patched = patched.replaceAll(oldCardDisplayCharm, newCardDisplayCharm);
+    }
     const cardDisplayUniversal =
         'window.__idleonModUniversalCardifier&&1<=' + cardLvCall + '&&5>=' + cardLvCall +
         '&&(e.setFont(c.getFont(544)),e.drawString("材",666,430),' +
-        '0==a.engine.getGameAttribute("OptionsListAccount")[602]&&e.drawString("美",888,434),' +
+        '!window.__idleonModFreeCardifier&&0==a.engine.getGameAttribute("OptionsListAccount")[602]&&e.drawString("美",888,434),' +
         'e.setFont(c.getFont(319)),' +
         'e.drawString(""+Math.round(c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602])),852,438))';
     const cardDisplayAnchor = '"TAP_HERE_TO_UNEQUIP":(4==';
@@ -319,6 +334,40 @@ export function patchGameScript(source) {
         patched = patched.replace(vanillaFiveDisplayAnchor, vanillaFiveDisplayApplied);
     }
 
+    // Guild claimboard tasks pay the point reward listed in GuildGPtasks.
+    // Both the single claim and the claim-all handlers use this exact call,
+    // so the configured multiplier scales the contributed guild points.
+    const guildClaim = 'p._customBlock_contributeGP(Math.round(c.asNumber(this._DummyList3[2])))';
+    const guildClaimApplied = 'p._customBlock_contributeGP(Math.round(c.asNumber(this._DummyList3[2]))*(window.__idleonModGuildPointsMulti||1))';
+    if (!patched.includes(guildClaimApplied)) {
+        if (!patched.includes(guildClaim)) {
+            throw new Error('Could not find the Guild task claim in N.js');
+        }
+        patched = patched.replaceAll(guildClaim, guildClaimApplied);
+    }
+    // The first Log round after starting places one random skull directly.
+    const logStartSkull = 'this._GenINFO[54][c.randomInt(0,9)]=1';
+    const logStartSkullApplied = 'this._GenINFO[54][c.randomInt(0,9)]=window.__idleonModNoSkullCards?0:1';
+    if (!patched.includes(logStartSkullApplied)) {
+        if (!patched.includes(logStartSkull)) {
+            throw new Error('Could not find the Gaming Log start deal in N.js');
+        }
+        patched = patched.replaceAll(logStartSkull, logStartSkullApplied);
+    }
+    // The Log reward table only has 10 rounds, so the no-skull toggle stops
+    // applying after round 10: rounds 1-10 deal no skulls, and once the round
+    // counter passes 10 the flag switches itself off and the normal deal
+    // resumes.
+    const logRoundDeal = 'e._GenINFO[54][0|c.asNumber(e._DL1[s])]=1;e._DL1=[]}';
+    const logRoundDealApplied =
+        'e._GenINFO[54][0|c.asNumber(e._DL1[s])]=window.__idleonModNoSkullCards&&11>e._GenINFO[52]?0:1;' +
+        'e._DL1=[],window.__idleonModNoSkullCards&&11<=e._GenINFO[52]&&(window.__idleonModNoSkullCards=!1)}';
+    if (!patched.includes(logRoundDealApplied)) {
+        if (!patched.includes(logRoundDeal)) {
+            throw new Error('Could not find the Gaming Log round deal in N.js');
+        }
+        patched = patched.replaceAll(logRoundDeal, logRoundDealApplied);
+    }
     if (!patched.includes('window.__idleonGame=')) {
         patched = patched.replace(pattern, 'window.__idleonGame=$1;$&');
     }

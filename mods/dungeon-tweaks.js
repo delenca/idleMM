@@ -7,20 +7,35 @@
     }
 
     const api = window.IdleonMod;
-    const HOLDER_KEY = 'scripts.ActorEvents_345';
+    const DUNGEON_FN = '_customBlock_DungeonCalc';
     const DUNGEON_FLAG = '__idleonFreeArcadePatch';
+    const GOLD_BALLS_INDEX = 75;
+    const GOLD_BALLS_AMOUNT = 1000000000;
     const STAR_TALENTS = 5;
     const STAR_TALENT_MAX = 50;
 
     let arcadeFree = false;
     let starTalentsMaxed = false;
-    let dungeonOriginal = null;
-    let dungeonPatched = null;
+    let dungeonHooks = [];
     let starSnapshot = null;
 
-    function getHolder() {
-        const game = api.getGame();
-        return (game && game[HOLDER_KEY]) || null;
+    function getGame() {
+        return api.getGame() || null;
+    }
+
+    function findDungeonHolders() {
+        const game = getGame();
+        if (!game) {
+            return [];
+        }
+        const holders = [];
+        for (const key of Object.keys(game)) {
+            const holder = game[key];
+            if (holder && typeof holder[DUNGEON_FN] === 'function') {
+                holders.push(holder);
+            }
+        }
+        return holders;
     }
 
     function safeCall(fn, args) {
@@ -42,40 +57,54 @@
     }
 
     function ensureDungeonPatch() {
-        const holder = getHolder();
-        const current = holder && holder._customBlock_DungeonCalc;
-        if (!holder || typeof current !== 'function') {
+        const holders = findDungeonHolders();
+        if (!holders.length) {
             api.log('Arcade cost function not available yet');
             return false;
         }
-        if (current[DUNGEON_FLAG]) {
-            return true;
-        }
-
-        dungeonOriginal = current;
-        dungeonPatched = function (...args) {
-            if (arcadeFree && String(args[0]) === 'ArcadeCost') {
-                return 0;
+        for (const holder of holders) {
+            const current = holder[DUNGEON_FN];
+            if (typeof current !== 'function' || current[DUNGEON_FLAG]) {
+                continue;
             }
-            return dungeonOriginal.apply(this, args);
-        };
-        dungeonPatched[DUNGEON_FLAG] = true;
-        holder._customBlock_DungeonCalc = dungeonPatched;
-        return true;
+            const original = current;
+            const patched = function (...args) {
+                if (arcadeFree && String(args[0]) === 'ArcadeCost') {
+                    return 0;
+                }
+                return original.apply(this, args);
+            };
+            patched[DUNGEON_FLAG] = true;
+            holder[DUNGEON_FN] = patched;
+            dungeonHooks.push({ holder, original, patched });
+        }
+        return dungeonHooks.length > 0;
     }
 
     function restoreDungeonPatch() {
-        const holder = getHolder();
-        const current = holder && holder._customBlock_DungeonCalc;
-        if (holder && dungeonOriginal && (current === dungeonPatched || (current && current[DUNGEON_FLAG]))) {
-            holder._customBlock_DungeonCalc = dungeonOriginal;
+        for (const { holder, original, patched } of dungeonHooks) {
+            const current = holder && holder[DUNGEON_FN];
+            if (holder && (current === patched || (current && current[DUNGEON_FLAG]))) {
+                holder[DUNGEON_FN] = original;
+            }
         }
-        dungeonOriginal = null;
-        dungeonPatched = null;
+        dungeonHooks = [];
     }
 
     function sampleArcade(index = 0) {
-        return safeCall(getHolder() && getHolder()._customBlock_DungeonCalc, ['ArcadeCost', index]);
+        const holder = findDungeonHolders()[0];
+        return safeCall(holder && holder[DUNGEON_FN], ['ArcadeCost', index]);
+    }
+
+    function topUpGoldBalls() {
+        const gga = api.getGGA();
+        const account = gga && gga.OptionsListAccount;
+        if (!Array.isArray(account)) {
+            return;
+        }
+        if (Number(account[GOLD_BALLS_INDEX]) < GOLD_BALLS_AMOUNT) {
+            account[GOLD_BALLS_INDEX] = GOLD_BALLS_AMOUNT;
+        }
     }
 
     function applyStarTalents() {
@@ -137,15 +166,16 @@
             arcadeFree = false;
             return;
         }
-        api.log('Free Arcade Gold Ball Shop enabled: every arcade upgrade costs 0 gold balls');
+        topUpGoldBalls();
+        api.log('Free Arcade Gold Ball Shop enabled: every arcade upgrade costs 0 gold balls and gold balls are kept topped up');
     }
 
-    api.command('freearcade', toggleArcade, 'free Dungeon/Arcade Gold Ball purchases', { world: 'W4' });
-    api.command('freegoldball', toggleArcade, 'free Dungeon/Arcade Gold Ball purchases', { world: 'W4' });
-    api.menu('Free Arcade Gold Ball Shop', toggleArcade, 'every Arcade upgrade costs 0 gold balls', { world: 'W4' });
+    api.command('freearcade', toggleArcade, 'free Dungeon/Arcade Gold Ball purchases', { world: 'all' });
+    api.command('freegoldball', toggleArcade, 'free Dungeon/Arcade Gold Ball purchases', { world: 'all' });
+    api.menu('Free Arcade Gold Ball Shop', toggleArcade, 'every Arcade upgrade costs 0 gold balls', { world: 'all' });
     api.feature({
         name: 'Free Arcade Gold Ball Shop',
-        world: 'W4',
+        world: 'all',
         active: () => arcadeFree,
         status() {
             const cost = sampleArcade(0);
@@ -178,6 +208,10 @@
         if (starTalentsMaxed) {
             applyStarTalents();
         }
+        if (arcadeFree) {
+            ensureDungeonPatch();
+            topUpGoldBalls();
+        }
     }, 1500);
 
     api.feature({
@@ -198,3 +232,4 @@
         }
     });
 })();
+

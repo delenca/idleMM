@@ -539,6 +539,7 @@
 
         root.append(header, controls, list, footer);
         (document.body || document.documentElement).appendChild(root);
+        api.makeDraggable(root, header);
 
         for (const type of ['mousedown', 'mouseup', 'click', 'wheel']) {
             root.addEventListener(type, block);

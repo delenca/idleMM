@@ -11,12 +11,47 @@
     const METHOD = '_customBlock_TaskProgress';
     const PATCH_FLAG = '__idleonGuildTasksPatch';
     const DEFEAT_MONSTERS = 0;
+    const GP_MULT_KEY = 'idleon-mod-guild-point-multiplier';
+    const MAX_GP_MULTIPLIER = 1000;
 
     let enabled = false;
+    let gpBoostEnabled = false;
+    let gpMultiplier = readStoredGpMultiplier();
     let originalMethod = null;
     let patchedMethod = null;
     let requirementOriginal = null;
     let originals = null;
+
+    function readStoredGpMultiplier() {
+        try {
+            const stored = Number(window.localStorage.getItem(GP_MULT_KEY));
+            if (Number.isFinite(stored) && stored >= 1) {
+                return Math.min(MAX_GP_MULTIPLIER, Math.floor(stored));
+            }
+        } catch {
+            // localStorage can be unavailable; fall back to no multiplier.
+        }
+        return 1;
+    }
+
+    function setGpMultiplier(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return gpMultiplier;
+        }
+        gpMultiplier = Math.max(1, Math.min(MAX_GP_MULTIPLIER, Math.floor(number)));
+        if (gpBoostEnabled) {
+            window.__idleonModGuildPointsMulti = gpMultiplier;
+        }
+        try {
+            window.localStorage.setItem(GP_MULT_KEY, String(gpMultiplier));
+        } catch {
+            // Ignore unavailable storage.
+        }
+        return gpMultiplier;
+    }
+
+    window.__idleonModGuildPointsMulti = 1;
 
     function getRows() {
         const gga = api.getGGA();
@@ -216,6 +251,12 @@
         return `Task types: ${Object.keys(counts).map((type) => `${type}×${counts[type]}`).join(', ')}`;
     }
 
+    function togglePoints() {
+        gpBoostEnabled = !gpBoostEnabled;
+        window.__idleonModGuildPointsMulti = gpBoostEnabled ? gpMultiplier : 1;
+        api.log(`Guild Point Multiplier ${gpBoostEnabled ? `enabled: x${gpMultiplier}` : 'disabled'}`);
+    }
+
     api.command('guildtasks', toggle, 'make every guild claimboard task defeat 1 monster', { world: 'all' });
     api.menu('Easy Guild Tasks', toggle, 'every guild claimboard task becomes defeat 1 monster', { world: 'all' });
     api.feature({
@@ -228,6 +269,42 @@
                 describeTasks(),
                 'Each task asks for 1 monster kill',
                 'Toggle via F8 menu > Easy Guild Tasks',
+            ];
+        },
+    });
+
+    api.command('guildpoints', (args) => {
+        const value = setGpMultiplier(String(args || '').trim() || 10);
+        api.log(`Guild Point Multiplier: x${value}`);
+    }, 'set the guild point multiplier for task rewards (guildpoints 10)', { world: 'all' });
+    api.command('gp10x', () => {
+        api.log(`Guild Point Multiplier: x${setGpMultiplier(10)}`);
+    }, 'set the guild point multiplier to 10x', { world: 'all' });
+    api.command('guildpoints10x', () => {
+        api.log(`Guild Point Multiplier: x${setGpMultiplier(10)}`);
+    }, 'set the guild point multiplier to 10x', { world: 'all' });
+    api.menu('Guild Point Multiplier', togglePoints, 'turn the guild task point multiplier on or off', { world: 'all' });
+    api.menu('Guild Point Multiplier Value', () => {
+        api.log(`Guild Point Multiplier: x${gpMultiplier}`);
+    }, 'input sets the multiplier for guild task point rewards', {
+        world: 'all',
+        control: 'number',
+        min: 1,
+        max: MAX_GP_MULTIPLIER,
+        step: 1,
+        getValue: () => gpMultiplier,
+        setValue: setGpMultiplier,
+        format: (value) => `x${value}`,
+    });
+    api.feature({
+        name: 'Guild Point Multiplier',
+        world: 'all',
+        active: () => gpBoostEnabled && gpMultiplier > 1,
+        status() {
+            return [
+                `Guild Point Multiplier: ${gpBoostEnabled && gpMultiplier > 1 ? `x${gpMultiplier}` : 'OFF'}`,
+                'Claiming a guild task contributes its reward times this multiplier',
+                'Toggle via F8 menu > Guild Point Multiplier; set the value in Guild Point Multiplier Value',
             ];
         },
     });

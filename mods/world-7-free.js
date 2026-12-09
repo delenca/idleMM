@@ -62,14 +62,14 @@
 
     function forcedObservationRoll() {
         const gga = api.getGGA();
-        if (!gga || Number(gga.CurrentMap) !== 300) {
+        if (!gga) {
             return null;
         }
         let value = FORCED_ROLL;
         const rows = gga.CustomLists && gga.CustomLists.h && gga.CustomLists.h.Occurrences;
         if (Array.isArray(rows)) {
             for (const row of rows) {
-                if (Number(row && row[2]) === 300) {
+                if (Number(row && row[2]) === Number(gga.CurrentMap)) {
                     value = Math.max(value, Number(row[6]) + 1);
                 }
             }
@@ -334,7 +334,7 @@
             return;
         }
         observationsEnabled = true;
-        api.log('Guaranteed Observations enabled: map 300 observation rolls always succeed');
+        api.log('Guaranteed Observations enabled: observation rolls always succeed in every world');
     }
 
     function toggleMenagerie() {
@@ -351,13 +351,13 @@
         api.log('Free Luminous Menagerie enabled: all upgrade costs are 0');
     }
 
-    api.command('freeobservations', toggleObservations, 'force World 7 observation rolls to succeed', { world: 'W7' });
-    api.command('freeobs', toggleObservations, 'force World 7 observation rolls to succeed', { world: 'W7' });
-    api.command('obs300', toggleObservations, 'force World 7 observation rolls to succeed', { world: 'W7' });
-    api.menu('Guaranteed Observations', toggleObservations, 'map 300 observation rolls always succeed', { world: 'W7' });
+    api.command('freeobservations', toggleObservations, 'force observation rolls to succeed in every world', { world: 'all' });
+    api.command('freeobs', toggleObservations, 'force observation rolls to succeed in every world', { world: 'all' });
+    api.command('obs300', toggleObservations, 'force observation rolls to succeed in every world', { world: 'all' });
+    api.menu('Guaranteed Observations', toggleObservations, 'observation rolls always succeed in every world', { world: 'all' });
     api.feature({
         name: 'Guaranteed Observations',
-        world: 'W7',
+        world: 'all',
         active: () => observationsEnabled,
         status() {
             const holder = getHolder(OBS_HOLDER_KEY);

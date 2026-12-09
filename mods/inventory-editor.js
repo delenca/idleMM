@@ -8,6 +8,35 @@
 
     const api = window.IdleonMod;
     const MAX_STACK = 1000000000;
+    const STATUE_AMOUNT_KEY = 'idleon-mod-statue-amount';
+    const DEFAULT_STATUE_AMOUNT = 20000;
+    let statueAmount = readStoredStatueAmount();
+
+    function readStoredStatueAmount() {
+        try {
+            const stored = Number(window.localStorage.getItem(STATUE_AMOUNT_KEY));
+            if (Number.isFinite(stored) && stored >= 1) {
+                return Math.min(MAX_STACK, Math.floor(stored));
+            }
+        } catch {
+            // localStorage can be unavailable; fall back to the default.
+        }
+        return DEFAULT_STATUE_AMOUNT;
+    }
+
+    function setStatueAmount(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return statueAmount;
+        }
+        statueAmount = Math.max(1, Math.min(MAX_STACK, Math.floor(number)));
+        try {
+            window.localStorage.setItem(STATUE_AMOUNT_KEY, String(statueAmount));
+        } catch {
+            // Ignore unavailable storage.
+        }
+        return statueAmount;
+    }
     const PICKER_LIMIT = 1000;
     const EXCLUDED_IDS = new Set(['Blank', 'null', 'LockedInvSpace']);
     const EXCLUDED_NAMES = new Set(['ERROR', 'NULL']);
@@ -539,7 +568,7 @@
                 quantities[slot] = 0;
             }
             const current = Number(quantities[slot]) || 0;
-            quantities[slot] = Math.min(MAX_STACK, current + 20000);
+            quantities[slot] = Math.min(MAX_STACK, current + statueAmount);
             if (current === 0) {
                 const def = defs[id] && defs[id].h;
                 resetItemMap(gga, slot, def);
@@ -550,7 +579,7 @@
         renderGrid();
         renderDetail();
         api.log(
-            `Statues: added 20000 to ${granted} statue stack${granted === 1 ? '' : 's'}` +
+            `Statues: added ${statueAmount.toLocaleString('en-US')} to ${granted} statue stack${granted === 1 ? '' : 's'}` +
                 (missingSlots ? `; ${missingSlots} had no free inventory slot` : '')
         );
     }
@@ -797,7 +826,7 @@
             event.preventDefault();
             doubleMoney();
         });
-        const statueButton = makeButton('20k Statues', false);
+        const statueButton = makeButton('Give Statues', false);
         Object.assign(statueButton.style, { flex: '0 0 auto', padding: '3px 10px' });
         statueButton.addEventListener('click', (event) => {
             event.stopPropagation();
@@ -906,6 +935,8 @@
         root.appendChild(picker);
 
         (document.body || document.documentElement).appendChild(root);
+        api.makeDraggable(root, header);
+        api.makeDraggable(root, pickerHeader);
 
         for (const type of ['mousedown', 'mouseup', 'click', 'wheel']) {
             root.addEventListener(type, block);
@@ -970,14 +1001,33 @@
 
     api.menu('Inventory Editor', show, 'view and edit inventory slots', { world: 'all' });
     api.menu('Double Money', doubleMoney, 'double your current coins', { world: 'all', keepOpen: true });
-    api.menu('Give 20000 of Each Statue', grantStatues, 'add 20000 to every statue stack', { world: 'all', keepOpen: true });
+    api.menu('Give Statues', grantStatues, 'add the configured amount to every statue stack', { world: 'all', keepOpen: true });
+    api.menu('Statue Amount', () => api.log(`Statue Amount: ${statueAmount}`), 'input sets how many of each statue to give', {
+        world: 'all',
+        control: 'number',
+        min: 1,
+        max: MAX_STACK,
+        step: 1000,
+        getValue: () => statueAmount,
+        setValue: setStatueAmount,
+        format: (value) => `x${Number(value).toLocaleString('en-US')}`,
+    });
     api.command('inventory', show, 'open the Inventory Editor', { world: 'all' });
     api.command('inveditor', show, 'open the Inventory Editor', { world: 'all' });
     api.command('invmenu', show, 'open the Inventory Editor', { world: 'all' });
     api.command('doublemoney', doubleMoney, 'double your current coins', { world: 'all' });
     api.command('doublecoins', doubleMoney, 'double your current coins', { world: 'all' });
-    api.command('statues', grantStatues, 'add 20000 to every statue stack', { world: 'all' });
-    api.command('20kstatues', grantStatues, 'add 20000 to every statue stack', { world: 'all' });
+    api.command('statues', (args) => {
+        const text = String(args || '').trim();
+        if (text) {
+            setStatueAmount(text);
+        }
+        grantStatues();
+    }, 'give the configured amount of every statue (statues <n> sets the amount)', { world: 'all' });
+    api.command('20kstatues', grantStatues, 'give the configured amount of every statue', { world: 'all' });
+    api.command('statueamount', (args) => {
+        api.log(`Statue Amount: ${setStatueAmount(args)}`);
+    }, 'set how many of each statue Give Statues adds', { world: 'all' });
 
     api.onTick(() => {
         if (visible) {
