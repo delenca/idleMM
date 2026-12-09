@@ -262,6 +262,12 @@
         });
 
         cell.append(number, name, amount);
+        const icon = entry.empty ? null : api.makeItemIcon(entry.id, 18);
+        if (icon) {
+            Object.assign(icon.style, { position: 'absolute', top: '3px', left: '4px' });
+            name.style.marginLeft = '22px';
+            cell.appendChild(icon);
+        }
         cell.addEventListener('click', (event) => {
             event.stopPropagation();
             event.preventDefault();
@@ -431,7 +437,12 @@
         meta.textContent = `${item.id}${item.type ? ` · ${item.type}` : ''}`;
         Object.assign(meta.style, { flexShrink: '0', color: '#7f90b3', fontSize: '9px' });
 
-        row.append(name, meta);
+        const icon = api.makeItemIcon(item.id, 20);
+        if (icon) {
+            row.append(icon, name, meta);
+        } else {
+            row.append(name, meta);
+        }
         row.addEventListener('mouseenter', () => {
             row.style.background = 'rgba(100, 150, 255, 0.18)';
         });

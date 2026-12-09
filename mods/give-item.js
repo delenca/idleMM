@@ -183,7 +183,12 @@
         idLabel.textContent = item.internalId ? `ID ${item.internalId}` : item.id;
         meta.appendChild(idLabel);
 
-        row.append(name, meta);
+        const icon = api.makeItemIcon(item.id, 22);
+        if (icon) {
+            row.append(icon, name, meta);
+        } else {
+            row.append(name, meta);
+        }
         row.addEventListener('mouseenter', () => {
             row.style.background = 'rgba(105, 150, 255, 0.16)';
         });

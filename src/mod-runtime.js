@@ -510,6 +510,69 @@
         return (holder && holder.engine) || null;
     }
 
+    // Item icons are packed inside the game assets. The game's Script helper
+    // hands them out as bitmaps whose underlying source is an already decoded
+    // HTMLImageElement; a small canvas copy of it can be shown in overlays.
+    // Results (including misses) are cached.
+    const itemIconCache = new Map();
+
+    function getItemIconSource(itemName) {
+        const name = String(itemName || '');
+        if (!name) {
+            return null;
+        }
+        if (itemIconCache.has(name)) {
+            return itemIconCache.get(name);
+        }
+        let source = null;
+        try {
+            const game = getGame();
+            const script = game && game['com.stencyl.behavior.Script'];
+            const assets = game && game['openfl.utils.Assets'];
+            if (script && typeof script.getExternalImage === 'function') {
+                for (const suffix of ['_x1.png', '.png']) {
+                    const assetName = `assets/data/${name}${suffix}`;
+                    if (assets && typeof assets.exists === 'function' && !assets.exists(assetName)) {
+                        continue;
+                    }
+                    const bitmap = script.getExternalImage(name + suffix);
+                    const image = bitmap && bitmap.image && bitmap.image.buffer && bitmap.image.buffer.__srcImage;
+                    if (image) {
+                        source = image;
+                        break;
+                    }
+                }
+            }
+        } catch {
+            source = null;
+        }
+        itemIconCache.set(name, source);
+        return source;
+    }
+
+    function makeItemIcon(itemName, size = 24) {
+        const source = getItemIconSource(itemName);
+        if (!source) {
+            return null;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext && canvas.getContext('2d');
+        if (!context) {
+            return null;
+        }
+        context.imageSmoothingEnabled = false;
+        context.drawImage(source, 0, 0, size, size);
+        Object.assign(canvas.style, {
+            width: `${size}px`,
+            height: `${size}px`,
+            flexShrink: '0',
+            imageRendering: 'pixelated',
+        });
+        return canvas;
+    }
+
     function getGGA() {
         const engine = getEngine();
         return (engine && engine.gameAttributes && engine.gameAttributes.h) || null;
@@ -765,6 +828,7 @@
         getCList,
         getItemDefs,
         getMonsterDefs,
+        makeItemIcon,
         whenReady,
         onTick,
         onKey,
