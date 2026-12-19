@@ -1,31 +1,36 @@
 # IdleOn Steam Mod
 
-A zero-dependency (no `npm install` required) starter kit for making mods for the **Steam** version of Legends of Idleon. It launches the game with Chrome DevTools access, patches `N.js` to expose the game's internal Haxe namespace, and injects your mod code into the game context.
+A zero-dependency mod menu for the **Steam** version of Legends of Idleon. It launches the game with Chrome DevTools access, patches `N.js` in memory and injects the menu - no game files are modified.
 
 ## Requirements
 
 - Windows with Steam + Legends of Idleon installed
-- Node.js is **optional**: `Launch.bat` uses it when present, and otherwise runs the launcher on the Node runtime bundled with the game
 
 ## Quick start
 
-Double-click **`Launch.bat`**. It starts IdleOn with the mods, or attaches if the game is already running with debugging enabled.
+1. Download **`IdleOnMod.exe`** from the latest [Release](https://github.com/delenca/idleMM/releases).
+2. Double-click it. The launcher starts the game with the mods (your Steam install is found automatically; it asks once if the game is somewhere else).
+3. In game: **F8** opens the mod menu, **F7** the status menu, **F9** the console.
 
-On first launch, the launcher asks you to locate `LegendsOfIdleon.exe` and saves the choice to `config.json` (or to your user config for the single-file EXE). Standard Steam install folders are detected automatically, so the dialog only appears when the game is somewhere else.
+Running from source instead: `node launcher.mjs`, or double-click `Launch.bat` (no Node.js install needed - it uses the runtime bundled with the game).
 
-No Node.js installation is needed — if `node` is not found, the batch file runs `launcher.mjs` through the game's own Electron runtime (`LegendsOfIdleon.exe` with `ELECTRON_RUN_AS_NODE=1`). The launcher removes that flag before starting the game window.
+## Mods
 
-If you do have Node.js 22+ installed and prefer the command line:
+**Global**
+- Pages: Teleport, Give Item, Quest Log, Skill / Class Levels, Inventory Editor, Achievements, Dev Commands, Sort Inventory
+- Shops: Free Crafting, Free Shops, Free Gem Shop, Specials 99 Stock, Arcade Gold Balls, Weekly Boss Shop, Gift Codes
+- Combat: Infinite Food, Always Crit, Damage / Crit Damage / Drop Chance / Food multipliers, Easy Kills, Crystal Mobs, Giant Monsters
+- Systems: Obols, Buffs & Status, Monster Status, Colosseum Waves, Divinity, Forge, Companions, Pets, Sailing, Chips & Lab, Shrines, Bribes, Meals, Rift, Alchemy, Keychains, Royal G, Summoning, Trapping, Windwalker, Fishing, Tower Defence, Daily Gifts
+- Other: 100% Stone Success, Mystery Stone Stat, 6* Cardifier, Guild Tasks, Guild Point Multiplier, Guaranteed Observations, Free Candy (+Hours), Game Speed, 1s Ability Cooldowns, Death Note HUD, Backup Export
 
-```powershell
-node launcher.mjs
-```
-
-(`npm start` does the same thing.) The batch file checks `PATH` and the default `C:\Program Files\nodejs` install, and pauses with a readable message if something goes wrong.
-
-Double-click **`Attach.bat`** (or run `node launcher.mjs --attach`) to attach without touching an already-running, debug-enabled game.
-
-This folder is portable: copy it anywhere, keep `N.js` out of the copy if you like, and double-click `Launch.bat`.
+**Worlds**
+- W1: Free Stamps, Free Event Shop
+- W2: Free Cauldron Bubbles, Free Vials, Free Killroy Shop, Free Shipment Orders
+- W3: Free Refinery, Free Construction (+ tower/cog/flag/sample boosts), Free Salt Licks, Free Prayers, VIP Books, 3D Printer, Free Atom Collider, No Prayer Curses
+- W4: Free Menu / Cooking / Breeding, Fast Breeding, the Dungeon suite
+- W5: Fast Sailing, Free Crew, Free Gaming, Easy Palette, Free Cavern, Captains, Slab
+- W6: Free Jade, Sneaking, Farming (+ tier buttons), Vault / Codex / Orion / Roo / Poppy
+- W7: Free Luminous Menagerie, W7 maps, Molten jelly, Spelunking
 
 ## Single-file EXE
 
