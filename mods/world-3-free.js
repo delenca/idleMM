@@ -18,6 +18,13 @@
     const MAX_PRINTER_MULTIPLIER = 1000;
 
     let constructionEnabled = false;
+    let instantTowerEnabled = false;
+    let freeFlagsEnabled = false;
+    let bigCogsEnabled = false;
+    let cogSpeedEnabled = false;
+    let bigSamplesEnabled = false;
+    let buildSpeedEnabled = false;
+    let buildSpeedMultiplier = 10;
     let printerEnabled = false;
     let printerMultiplier = DEFAULT_PRINTER_MULTIPLIER;
     let workbenchOriginal = null;
@@ -76,11 +83,37 @@
             if (constructionEnabled && CONSTRUCTION_TYPES.has(type)) {
                 return 0;
             }
+            if (instantTowerEnabled && type === 'TowerBuildReq') {
+                return 0;
+            }
+            if (freeFlagsEnabled && type === 'FlagReq') {
+                return 0;
+            }
+            if (bigCogsEnabled && type === 'CogRewardPsuffix') {
+                return 4;
+            }
             const value = workbenchOriginal.apply(this, args);
+            const multiply = (factor) => {
+                const number = Number(value);
+                return Number.isFinite(number) ? number * factor : value;
+            };
             if (printerEnabled && type === 'ExtraPrinting' && printerMultiplier > 1) {
+                return multiply(printerMultiplier);
+            }
+            const speedFactor = (instantTowerEnabled ? 100 : 1) * (buildSpeedEnabled && buildSpeedMultiplier > 1 ? buildSpeedMultiplier : 1);
+            if (speedFactor > 1 && (type === 'PlayerBuildSpd' || type === 'ExtraBuildSPDmulti')) {
+                return multiply(speedFactor);
+            }
+            if (freeFlagsEnabled && type === 'ExtraFlaggyRatemulti') {
+                return multiply(100);
+            }
+            if (cogSpeedEnabled && type === 'CogBuildSpdBonus') {
+                return multiply(100);
+            }
+            if (bigSamplesEnabled && type === 'SampleSizeBONUS') {
                 const number = Number(value);
                 if (Number.isFinite(number)) {
-                    return number * printerMultiplier;
+                    return Math.min(1, number * 10);
                 }
             }
             return value;
@@ -91,7 +124,7 @@
     }
 
     function restoreWorkbench() {
-        if (constructionEnabled || printerEnabled) {
+        if (constructionEnabled || printerEnabled || instantTowerEnabled || freeFlagsEnabled || bigCogsEnabled || cogSpeedEnabled || bigSamplesEnabled || buildSpeedEnabled) {
             return;
         }
         const holder = getHolder();
@@ -322,6 +355,30 @@
         return Math.floor(Number(row[2]) * Math.pow(Number(row[5]), Number(gga.SaltLick[0])));
     }
 
+
+    function makeWorkbenchToggle({ name, commands, description, get, set }) {
+        const toggle = () => {
+            set(!get());
+            api.log(`${name} ${get() ? 'enabled' : 'disabled'}`);
+            if (get()) {
+                ensureWorkbenchPatch();
+            } else {
+                restoreWorkbench();
+            }
+        };
+        for (const command of commands) {
+            api.command(command, toggle, description, { world: 'W3' });
+        }
+        api.menu(name, toggle, description, { world: 'W3' });
+        api.feature({
+            name,
+            world: 'W3',
+            active: () => get(),
+            status: () => [`${name}: ${get() ? 'ON' : 'OFF'}`, `Toggle via F8 menu > ${name}`],
+        });
+    }
+
+
     function toggleConstruction() {
         if (constructionEnabled) {
             constructionEnabled = false;
@@ -377,6 +434,36 @@
 
     api.command('freeconstruction', toggleConstruction, 'toggle free World 3 construction costs', { world: 'W3' });
     api.menu('Free Construction', toggleConstruction, 'free World 3 tower upgrade costs', { world: 'W3' });
+
+    makeWorkbenchToggle({ name: 'Instant Tower Builds', commands: ['instanttowers', 'fastbuild'], description: 'tower builds are instant', get: () => instantTowerEnabled, set: (value) => { instantTowerEnabled = value; } });
+    makeWorkbenchToggle({ name: 'Free Flags', commands: ['freeflags'], description: 'flag requirements are 0 and flag rate is boosted', get: () => freeFlagsEnabled, set: (value) => { freeFlagsEnabled = value; } });
+    makeWorkbenchToggle({ name: 'Bigger Cog Rewards', commands: ['bigcogs'], description: 'cog rewards always roll the best tier', get: () => bigCogsEnabled, set: (value) => { bigCogsEnabled = value; } });
+    makeWorkbenchToggle({ name: 'Cog Build Speed', commands: ['cogspeed'], description: 'cog build speed is multiplied by 100', get: () => cogSpeedEnabled, set: (value) => { cogSpeedEnabled = value; } });
+    makeWorkbenchToggle({ name: 'Bigger Print Samples', commands: ['bigsamples'], description: 'printing sample size bonus is maxed', get: () => bigSamplesEnabled, set: (value) => { bigSamplesEnabled = value; } });
+    api.menu('Build Speed Multiplier', () => {
+        api.log(`Build speed multiplier: x${buildSpeedMultiplier}`);
+    }, 'input sets the construction build speed multiplier', {
+        world: 'W3',
+        control: 'number',
+        min: 1,
+        max: 1000,
+        step: 1,
+        getValue: () => buildSpeedMultiplier,
+        setValue: (value) => {
+            const number = Number(value);
+            if (Number.isFinite(number)) {
+                buildSpeedMultiplier = Math.max(1, Math.min(1000, number));
+            }
+            buildSpeedEnabled = buildSpeedMultiplier > 1;
+            if (buildSpeedEnabled) {
+                ensureWorkbenchPatch();
+            } else {
+                restoreWorkbench();
+            }
+            return buildSpeedMultiplier;
+        },
+        format: (value) => `x${value}`,
+    });
     api.feature({
         name: 'Free Construction',
         world: 'W3',
@@ -497,6 +584,12 @@
     api.onCleanup(() => {
         constructionEnabled = false;
         printerEnabled = false;
+        instantTowerEnabled = false;
+        freeFlagsEnabled = false;
+        bigCogsEnabled = false;
+        cogSpeedEnabled = false;
+        bigSamplesEnabled = false;
+        buildSpeedEnabled = false;
         restoreWorkbench();
         vipBooksEnabled = false;
         restoreVipBookPatch();

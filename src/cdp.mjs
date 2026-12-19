@@ -250,7 +250,14 @@ export function patchGameScript(source) {
     // the monster to OptionsListAccount[155] (the game's permanent 5-star
     // record), just like the vanilla 5 Star Cardifier path. The border image
     // follows CardLv, which the game recomputes from the updated card count.
-    const cardLvCall = 'x._customBlock_RunCodeOfTypeXforThingY("CardLv",""+h.string(this._GenINFO[23]))';
+    // The script alias for the helper holder differs between game builds
+    // (x. in one, w. in another), so take the real call from the script.
+    const cardLvMatch = /[A-Za-z_$][\w$]*\._customBlock_RunCodeOfTypeXforThingY\("CardLv",""\+h\.string\(this\._GenINFO\[23\]\)\)/.exec(patched);
+    if (!cardLvMatch) {
+        throw new Error('Could not find the Card level lookup in N.js');
+    }
+    const cardLvCall = cardLvMatch[0];
+    const cardAlias = cardLvCall.slice(0, cardLvCall.indexOf('.'));
     const universalCardGuard =
         'if(window.__idleonModFreeCardifier||.5<c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602]))for(' +
         'a.engine.getGameAttribute("OptionsListAccount")[602]=window.__idleonModFreeCardifier?a.engine.getGameAttribute("OptionsListAccount")[602]:Math.round(c.asNumber(a.engine.getGameAttribute("OptionsListAccount")[602])-1),';
@@ -266,7 +273,7 @@ export function patchGameScript(source) {
         universalCardGuard +
         's=a.engine.getGameAttribute("Cards")[0],' +
         'i=""+h.string(this._GenINFO[23]),' +
-        '_=c.asNumber(a.engine.getGameAttribute("Cards")[0].h[""+h.string(this._GenINFO[23])])+(x._customBlock_RunCodeOfTypeXforThingY("CardsTillNextLV",""+h.string(this._GenINFO[23]))+2),' +
+        '_=c.asNumber(a.engine.getGameAttribute("Cards")[0].h[""+h.string(this._GenINFO[23])])+(' + cardAlias + '._customBlock_RunCodeOfTypeXforThingY("CardsTillNextLV",""+h.string(this._GenINFO[23]))+2),' +
         's.h[i]=_,' +
         extraMutation +
         'r=0,o=this._UIinventory7[35].length;r<o;)' +
@@ -337,12 +344,13 @@ export function patchGameScript(source) {
     // Guild claimboard tasks pay the point reward listed in GuildGPtasks.
     // Both the single claim and the claim-all handlers use this exact call,
     // so the configured multiplier scales the contributed guild points.
-    const guildClaim = 'p._customBlock_contributeGP(Math.round(c.asNumber(this._DummyList3[2])))';
-    const guildClaimApplied = 'p._customBlock_contributeGP(Math.round(c.asNumber(this._DummyList3[2]))*(window.__idleonModGuildPointsMulti||1))';
-    if (!patched.includes(guildClaimApplied)) {
-        if (!patched.includes(guildClaim)) {
+    if (!patched.includes('window.__idleonModGuildPointsMulti||1')) {
+        const guildClaimMatch = /[A-Za-z_$][\w$]*\._customBlock_contributeGP\(Math\.round\(c\.asNumber\(this\._DummyList3\[2\]\)\)\)/.exec(patched);
+        if (!guildClaimMatch) {
             throw new Error('Could not find the Guild task claim in N.js');
         }
+        const guildClaim = guildClaimMatch[0];
+        const guildClaimApplied = guildClaim.slice(0, -1) + '*(window.__idleonModGuildPointsMulti||1))';
         patched = patched.replaceAll(guildClaim, guildClaimApplied);
     }
     // The first Log round after starting places one random skull directly.
@@ -357,16 +365,191 @@ export function patchGameScript(source) {
     // The Log reward table only has 10 rounds, so the no-skull toggle stops
     // applying after round 10: rounds 1-10 deal no skulls, and once the round
     // counter passes 10 the flag switches itself off and the normal deal
-    // resumes.
-    const logRoundDeal = 'e._GenINFO[54][0|c.asNumber(e._DL1[s])]=1;e._DL1=[]}';
-    const logRoundDealApplied =
-        'e._GenINFO[54][0|c.asNumber(e._DL1[s])]=window.__idleonModNoSkullCards&&11>e._GenINFO[52]?0:1;' +
-        'e._DL1=[],window.__idleonModNoSkullCards&&11<=e._GenINFO[52]&&(window.__idleonModNoSkullCards=!1)}';
+    // resumes. The loop variable name differs between builds, so capture it.
+    const logRoundDealPattern = /e\._GenINFO\[54\]\[0\|c\.asNumber\(e\._DL1\[(\w+)\]\)\]=1;e\._DL1=\[\]\}/;
+    const logRoundDealApplied = 'window.__idleonModNoSkullCards&&11>e._GenINFO[52]';
     if (!patched.includes(logRoundDealApplied)) {
-        if (!patched.includes(logRoundDeal)) {
+        const logRoundDealMatch = logRoundDealPattern.exec(patched);
+        if (!logRoundDealMatch) {
             throw new Error('Could not find the Gaming Log round deal in N.js');
         }
-        patched = patched.replaceAll(logRoundDeal, logRoundDealApplied);
+        const loopVar = logRoundDealMatch[1];
+        const replacement =
+            `e._GenINFO[54][0|c.asNumber(e._DL1[${loopVar}])]=window.__idleonModNoSkullCards&&11>e._GenINFO[52]?0:1;` +
+            'e._DL1=[],window.__idleonModNoSkullCards&&11<=e._GenINFO[52]&&(window.__idleonModNoSkullCards=!1)}';
+        patched = patched.replace(logRoundDealMatch[0], replacement);
+    }
+    // Tower Defence (the Worship trial minigame). _GenINFO[23] is
+    // [maxHP, currentHP]; the toggle pins both to 20 and keeps HP from
+    // dropping. Worship mobs get their HP assigned at "WorshipMobboSpawn".
+    const tdHpStart = 'this._GenINFO[23][1]=this._GenINFO[23][0]';
+    const tdHpStartApplied = 'this._GenINFO[23][1]=window.__idleonModTdHp?(this._GenINFO[23][0]=20):this._GenINFO[23][0]';
+    if (!patched.includes(tdHpStartApplied)) {
+        if (!patched.includes(tdHpStart)) {
+            throw new Error('Could not find the Tower Defence health setup in N.js');
+        }
+        patched = patched.replace(tdHpStart, tdHpStartApplied);
+    }
+    const tdHpLoss = 'this._GenINFO[23][1]=c.asNumber(this._GenINFO[23][1])-1';
+    const tdHpLossApplied = 'this._GenINFO[23][1]=window.__idleonModTdHp?20:c.asNumber(this._GenINFO[23][1])-1';
+    if (!patched.includes(tdHpLossApplied)) {
+        if (!patched.includes(tdHpLoss)) {
+            throw new Error('Could not find the Tower Defence health loss in N.js');
+        }
+        patched = patched.replace(tdHpLoss, tdHpLossApplied);
+    }
+    // A Tower Defence run starts at wave 0; the setting can start it further in.
+    const tdStartWave = 'this._GenINFO[8]=0,this._GenINFO[55]=0';
+    const tdStartWaveApplied = 'this._GenINFO[8]=window.__idleonModTdStartWave||0,this._GenINFO[55]=0';
+    if (!patched.includes(tdStartWaveApplied)) {
+        if (!patched.includes(tdStartWave)) {
+            throw new Error('Could not find the Tower Defence wave start in N.js');
+        }
+        patched = patched.replace(tdStartWave, tdStartWaveApplied);
+    }
+    const tdEnemyHp = 'MonsterHP")[0|a.engine.getGameAttribute("dummyMonsterID")]=c.asNumber(a.engine.getGameAttribute("CustomLists").h.WorshipBASEinfos';
+    const tdEnemyHpApplied = 'MonsterHP")[0|a.engine.getGameAttribute("dummyMonsterID")]=window.__idleonModTdEnemy1?1:c.asNumber(a.engine.getGameAttribute("CustomLists").h.WorshipBASEinfos';
+    if (!patched.includes(tdEnemyHpApplied)) {
+        if (!patched.includes(tdEnemyHp)) {
+            throw new Error('Could not find the Tower Defence enemy health in N.js');
+        }
+        patched = patched.replace(tdEnemyHp, tdEnemyHpApplied);
+    }
+    // The wave spawn queue holds [wave, remaining, interval, timer] and spawns
+    // one mob per timer tick. The toggle drains the remaining mobs of a wave in
+    // a single frame (bounded so a bad state can never hang the game).
+    const tdWaveSpawn = '0>=c.asNumber(this._GenINFO[54][r][3])&&(this._GenINFO[54][r][1]=c.asNumber(this._GenINFO[54][r][1])-1,this._GenINFO[54][r][3]=this._GenINFO[54][r][2],this._TRIGGEREDtext="f"+h.string(this._GenINFO[54][r][0]),this._customEvent_WorshipStuff());';
+    const tdWaveSpawnApplied =
+        '0>=c.asNumber(this._GenINFO[54][r][3])&&(window.__idleonModTdInstantWave?' +
+        '(function(){for(var g=0;g<200&&0<c.asNumber(this._GenINFO[54][r][1]);g++){this._GenINFO[54][r][1]=c.asNumber(this._GenINFO[54][r][1])-1;this._TRIGGEREDtext="f"+h.string(this._GenINFO[54][r][0]);this._customEvent_WorshipStuff();}}).call(this):' +
+        '(this._GenINFO[54][r][1]=c.asNumber(this._GenINFO[54][r][1])-1,this._GenINFO[54][r][3]=this._GenINFO[54][r][2],this._TRIGGEREDtext="f"+h.string(this._GenINFO[54][r][0]),this._customEvent_WorshipStuff()));';
+    if (!patched.includes(tdWaveSpawnApplied)) {
+        if (!patched.includes(tdWaveSpawn)) {
+            throw new Error('Could not find the Tower Defence wave spawn in N.js');
+        }
+        patched = patched.replace(tdWaveSpawn, tdWaveSpawnApplied);
+    }
+    // Dungeon quality-of-life hooks. Each is gated by a window flag set from
+    // the matching mod toggle.
+    // Weapon rarity roll: the cap is the weapon shop level.
+    const dungRarity = 'Math.min(c.asNumber(a.engine.getGameAttribute("NONdummies")[34][0|this._DN2])+1,c.asNumber(a.engine.getGameAttribute("DungUpg")[3][0|this._DN2]))';
+    const dungRarityApplied = 'window.__idleonModDungGearMax?c.asNumber(a.engine.getGameAttribute("DungUpg")[3][0|this._DN2]):' + dungRarity;
+    if (!patched.includes(dungRarityApplied)) {
+        if (!patched.includes(dungRarity)) {
+            throw new Error('Could not find the Dungeon weapon rarity roll in N.js');
+        }
+        patched = patched.replaceAll(dungRarity, dungRarityApplied);
+    }
+    // Loot Dice: force the highest face.
+    const lootDice = 'DropSomething("LootDice",1,0,c.randomInt(0,4)';
+    const lootDiceApplied = 'DropSomething("LootDice",1,0,window.__idleonModLootDiceMax?4:c.randomInt(0,4)';
+    if (!patched.includes(lootDiceApplied)) {
+        if (!patched.includes(lootDice)) {
+            throw new Error('Could not find the Loot Dice drop in N.js');
+        }
+        patched = patched.replaceAll(lootDice, lootDiceApplied);
+    }
+    // Flurbo shop star talents jump straight to the maximum rank (50).
+    const flurboRank = 'a.engine.getGameAttribute("DungUpg")[5][0|c.asNumber(this._GenINFO[21])]=c.asNumber(a.engine.getGameAttribute("DungUpg")[5][0|c.asNumber(this._GenINFO[21])])+1';
+    const flurboRankApplied = 'a.engine.getGameAttribute("DungUpg")[5][0|c.asNumber(this._GenINFO[21])]=window.__idleonModDungStarMax?50:c.asNumber(a.engine.getGameAttribute("DungUpg")[5][0|c.asNumber(this._GenINFO[21])])+1';
+    if (!patched.includes(flurboRankApplied)) {
+        if (!patched.includes(flurboRank)) {
+            throw new Error('Could not find the Flurbo shop star talent purchase in N.js');
+        }
+        patched = patched.replaceAll(flurboRank, flurboRankApplied);
+    }
+    // Giant spawns are skipped on a few maps by an inline exclusion. The
+    // toggle can bypass it so giants roll everywhere.
+    const giantMapExclusion = '166!=a.engine.getGameAttribute("CurrentMap")&&43!=a.engine.getGameAttribute("CurrentMap")&&216!=a.engine.getGameAttribute("CurrentMap")&&306!=a.engine.getGameAttribute("CurrentMap")';
+    const giantMapExclusionApplied = '(window.__idleonModGiantAllMaps||' + giantMapExclusion + ')';
+    if (!patched.includes(giantMapExclusionApplied)) {
+        if (!patched.includes(giantMapExclusion)) {
+            throw new Error('Could not find the Giant monster map exclusion in N.js');
+        }
+        patched = patched.replaceAll(giantMapExclusion, giantMapExclusionApplied);
+    }
+    // Game speed: the engine accumulates real frame time and steps the game
+    // in fixed slices. Scaling that delta speeds up the whole game. The timer
+    // alias differs between builds, so capture it.
+    const gameSpeedDeltaPattern = /var t=\(e=([A-Za-z_$][\w$]*)\.getTimer\(\)\)-this\.lastTime;200<=t&&\(t=200\)/;
+    if (!patched.includes('window.__idleonModGameSpeed||1')) {
+        const gameSpeedMatch = gameSpeedDeltaPattern.exec(patched);
+        if (!gameSpeedMatch) {
+            throw new Error('Could not find the game update loop in N.js');
+        }
+        patched = patched.replace(
+            gameSpeedMatch[0],
+            `var t=((e=${gameSpeedMatch[1]}.getTimer())-this.lastTime)*(window.__idleonModGameSpeed||1);200<=t&&(t=200)`,
+        );
+    }
+    // Obol Altar: the rarity upgrade roll and the rarity step it lands on.
+    const obolSuccess = '1==c.randomInt(1,Math.round(4+c.asNumber(a.engine.getGameAttribute("ItemDefinitionsGET").h[this._DummyText].h.ID)))';
+    const obolSuccessApplied = '(window.__idleonModObolSuccess||' + obolSuccess + ')';
+    if (!patched.includes(obolSuccessApplied)) {
+        if (!patched.includes(obolSuccess)) {
+            throw new Error('Could not find the Obol rarity roll in N.js');
+        }
+        patched = patched.replaceAll(obolSuccess, obolSuccessApplied);
+    }
+    // The combine action only reads the first obol; the second slot is just
+    // consumed. This relaxes the "both slots filled" requirement.
+    const obolTwoReq = '"Blank"!=a.engine.getGameAttribute("ObolEquippedOrder")[2][1]&&"Blank"!=a.engine.getGameAttribute("ObolEquippedOrder")[2][2]';
+    const obolTwoReqApplied = '"Blank"!=a.engine.getGameAttribute("ObolEquippedOrder")[2][1]&&(window.__idleonModObolOne||"Blank"!=a.engine.getGameAttribute("ObolEquippedOrder")[2][2])';
+    if (!patched.includes(obolTwoReqApplied)) {
+        if (!patched.includes(obolTwoReq)) {
+            throw new Error('Could not find the Obol combine requirement in N.js');
+        }
+        patched = patched.replaceAll(obolTwoReq, obolTwoReqApplied);
+    }
+    // The combine also requires the two obols to be identical. With the
+    // one-obol toggle on, the empty second slot is accepted.
+    const obolSame = 'a.engine.getGameAttribute("ObolEquippedOrder")[2][1]==a.engine.getGameAttribute("ObolEquippedOrder")[2][2]';
+    const obolSameApplied = '(window.__idleonModObolOne||' + obolSame + ')';
+    if (!patched.includes(obolSameApplied)) {
+        if (!patched.includes(obolSame)) {
+            throw new Error('Could not find the Obol identity check in N.js');
+        }
+        patched = patched.replaceAll(obolSame, obolSameApplied);
+    }
+    const obolDifferent = 'a.engine.getGameAttribute("ObolEquippedOrder")[2][1]!=a.engine.getGameAttribute("ObolEquippedOrder")[2][2]';
+    const obolDifferentApplied = '(!window.__idleonModObolOne&&' + obolDifferent + ')';
+    if (!patched.includes(obolDifferentApplied)) {
+        if (!patched.includes(obolDifferent)) {
+            throw new Error('Could not find the Obol mismatch check in N.js');
+        }
+        patched = patched.replaceAll(obolDifferent, obolDifferentApplied);
+    }
+    // Weekly Boss Starbook purchases encode talent index + level in the item
+    // amount: "3655" / "3657" + 4 * randomInt(1, 25). The toggle forces the max.
+    for (const prefix of ['3655', '3657']) {
+        const starbook = `c.asNumber("${prefix}"+4*c.randomInt(1,25))`;
+        const starbookApplied = `c.asNumber("${prefix}"+4*(window.__idleonModTalentBookMax?25:c.randomInt(1,25)))`;
+        if (!patched.includes(starbookApplied)) {
+            if (!patched.includes(starbook)) {
+                throw new Error('Could not find the Weekly Starbook purchase in N.js');
+            }
+            patched = patched.replaceAll(starbook, starbookApplied);
+        }
+    }
+    // Shrines normally only apply on their own map (unless an artifact or
+    // the mainframe unlocks them). The toggle removes that restriction.
+    const shrineMap = 'a.engine.getGameAttribute("CurrentMap")==a.engine.getGameAttribute("ShrineInfo")[t][0]';
+    const shrineMapApplied = '(window.__idleonModShrineAllMaps||' + shrineMap + ')';
+    if (!patched.includes(shrineMapApplied)) {
+        if (!patched.includes(shrineMap)) {
+            throw new Error('Could not find the Shrine map check in N.js');
+        }
+        patched = patched.replaceAll(shrineMap, shrineMapApplied);
+    }
+    // Hidden developer chat commands are gated on the Lava_Flame2 name plus a
+    // server variable. The toggle bypasses that gate locally.
+    const devChat = '"Lava_Flame2"==a.engine.getGameAttribute("DummyList")[1]&&1==t.getServerVarLoad("LavaHacks")';
+    const devChatApplied = '(window.__idleonModDevChat||' + devChat + ')';
+    if (!patched.includes(devChatApplied)) {
+        if (!patched.includes(devChat)) {
+            throw new Error('Could not find the developer chat gate in N.js');
+        }
+        patched = patched.replaceAll(devChat, devChatApplied);
     }
     if (!patched.includes('window.__idleonGame=')) {
         patched = patched.replace(pattern, 'window.__idleonGame=$1;$&');

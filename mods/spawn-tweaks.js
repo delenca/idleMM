@@ -94,16 +94,19 @@
     function toggleGiant() {
         if (giantEnabled) {
             giantEnabled = false;
+            window.__idleonModGiantAllMaps = false;
             restorePatch();
             api.log('Giant Monsters Always Spawn disabled');
             return;
         }
         giantEnabled = true;
+        window.__idleonModGiantAllMaps = true;
         if (!ensurePatch()) {
             giantEnabled = false;
+            window.__idleonModGiantAllMaps = false;
             return;
         }
-        api.log('Giant Monsters Always Spawn enabled: every giant spawn roll succeeds on eligible maps');
+        api.log('Giant Monsters Always Spawn enabled: every giant spawn roll succeeds on every map');
     }
 
     api.command('crystalspawn', toggleCrystal, 'make every crystal mob spawn roll succeed', { world: 'all' });
@@ -123,12 +126,12 @@
         },
     });
 
-    api.command('giantmobs', toggleGiant, 'make giant monster spawn rolls always succeed', { world: 'W3' });
-    api.command('giants', toggleGiant, 'make giant monster spawn rolls always succeed', { world: 'W3' });
-    api.menu('Giant Monsters Always Spawn', toggleGiant, 'force every giant monster spawn roll to succeed', { world: 'W3' });
+    api.command('giantmobs', toggleGiant, 'make giant monster spawn rolls always succeed', { world: 'all' });
+    api.command('giants', toggleGiant, 'make giant monster spawn rolls always succeed', { world: 'all' });
+    api.menu('Giant Monsters Always Spawn', toggleGiant, 'force every giant monster spawn roll to succeed on every map', { world: 'all' });
     api.feature({
         name: 'Giant Monsters Always Spawn',
-        world: 'W3',
+        world: 'all',
         active: () => giantEnabled,
         status() {
             const roll = sample('GiantMob');
@@ -136,7 +139,7 @@
             return [
                 `Giant Monsters Always Spawn: ${giantEnabled ? 'ON' : 'OFF'}`,
                 roll === null ? '' : `Giant roll chance: ${roll}`,
-                map === null ? '' : `Current map: ${map} (maps 166, 43, 216 and 306 never roll giants)`,
+                map === null ? '' : `Current map: ${map}`,
                 'Toggle via F8 menu > Giant Monsters Always Spawn',
             ];
         },

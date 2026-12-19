@@ -127,7 +127,8 @@
 
         menagerieOriginal = current;
         menageriePatched = function (...args) {
-            if (menagerieEnabled && String(args[0]) === 'Cost') {
+            const type = String(args[0]);
+            if (menagerieEnabled && (type === 'Cost' || type === 'SilverJellyCosts' || type === 'PinkJellyCosts')) {
                 return 0;
             }
             return menagerieOriginal.apply(this, args);
@@ -263,6 +264,24 @@
         sushiPatched = null;
     }
 
+    const MOLTEN_EDGE_MAP = 324;
+    let moltenJellyEnabled = false;
+
+    function toggleMoltenJelly() {
+        if (moltenJellyEnabled) {
+            moltenJellyEnabled = false;
+            restoreJellyPatch();
+            api.log('Free Molten Jelly Upgrades disabled');
+            return;
+        }
+        moltenJellyEnabled = true;
+        if (!ensureJellyPatch()) {
+            moltenJellyEnabled = false;
+            return;
+        }
+        api.log('Free Molten Jelly Upgrades enabled: Jelly Operator upgrades are free on Molten Edge');
+    }
+
     function ensureJellyPatch() {
         const holder = getHolder(JELLY_HOLDER_KEY);
         const current = holder && holder._customBlock_JellyOperation;
@@ -276,8 +295,20 @@
 
         jellyOriginal = current;
         jellyPatched = function (...args) {
-            if (mapFreeEnabled && currentMapId() === 319 && String(args[0]) === 'UpgCost') {
-                return 0;
+            // One wrapper serves both settings so turning one off cannot
+            // leave the other pointing at a restored function.
+            const type = String(args[0]);
+            const map = currentMapId();
+            if ((mapFreeEnabled && map === 319) || (moltenJellyEnabled && map === MOLTEN_EDGE_MAP)) {
+                if (type === 'UpgCost') {
+                    return 0;
+                }
+                if (type === 'CanWeBuyUpg') {
+                    return 1;
+                }
+                if (type === 'UpgLvREQ') {
+                    return 0;
+                }
             }
             return jellyOriginal.apply(this, args);
         };
@@ -287,6 +318,9 @@
     }
 
     function restoreJellyPatch() {
+        if (mapFreeEnabled || moltenJellyEnabled) {
+            return;
+        }
         const holder = getHolder(JELLY_HOLDER_KEY);
         const current = holder && holder._customBlock_JellyOperation;
         if (holder && jellyOriginal && (current === jellyPatched || (current && current[JELLY_FLAG]))) {
@@ -397,6 +431,21 @@
     api.command('freew7maps', toggleMapFreebies, 'free map-specific W7 upgrade costs', { world: 'W7' });
     api.command('w7free', toggleMapFreebies, 'free map-specific W7 upgrade costs', { world: 'W7' });
     api.menu('Free W7 Map Upgrades', toggleMapFreebies, 'free upgrades on maps 304, 306, 316, 317, 318 and 319', { world: 'W7' });
+    api.command('freemoltenjelly', toggleMoltenJelly, 'free Jelly Operator upgrades on Molten Edge', { world: 'W7' });
+    api.command('moltenjelly', toggleMoltenJelly, 'free Jelly Operator upgrades on Molten Edge', { world: 'W7' });
+    api.menu('Free Molten Jelly Upgrades', toggleMoltenJelly, 'free Jelly Operator upgrades on Molten Edge (map 324)', { world: 'W7' });
+    api.feature({
+        name: 'Free Molten Jelly Upgrades',
+        world: 'W7',
+        active: () => moltenJellyEnabled,
+        status() {
+            return [
+                `Free Molten Jelly Upgrades: ${moltenJellyEnabled ? 'ON' : 'OFF'}`,
+                `Current map: ${currentMapId()}`,
+                'Toggle via F8 menu > Free Molten Jelly Upgrades',
+            ];
+        },
+    });
     api.feature({
         name: 'Free W7 Map Upgrades',
         world: 'W7',
@@ -455,5 +504,6 @@
         restoreMinePatch();
         restoreSushiPatch();
         restoreJellyPatch();
+        moltenJellyEnabled = false;
     });
 })();

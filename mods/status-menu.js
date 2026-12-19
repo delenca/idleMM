@@ -94,8 +94,22 @@
         }
     }
 
+    function currentMapSection() {
+        const mapId = api.getCurrentMapId ? api.getCurrentMapId() : null;
+        const lists = api.getCList ? api.getCList() : null;
+        const display = lists && lists.MapDispName && mapId != null ? lists.MapDispName[mapId] : null;
+        const internal = lists && lists.MapName && mapId != null ? lists.MapName[mapId] : null;
+        const lines = [display != null ? `Map: ${display}` : `Map ID: ${mapId == null ? '?' : mapId}`];
+        if (internal != null && String(internal) !== String(display)) {
+            lines.push(`Internal: ${internal}`);
+        }
+        lines.push(`World: ${api.getCurrentWorld ? api.getCurrentWorld() : '?'}  ·  ID: ${mapId == null ? '?' : mapId}`);
+        return { name: 'Current Map', lines };
+    }
+
     function collectSections() {
-        const sections = [];
+        // The current map is always shown, even with no mods active.
+        const sections = [currentMapSection()];
         for (const feature of api.features) {
             if (typeof feature.status !== 'function') {
                 continue;

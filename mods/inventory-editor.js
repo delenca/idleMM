@@ -613,6 +613,19 @@
             }
             return;
         }
+        const tag = event.target && event.target.tagName ? String(event.target.tagName).toLowerCase() : '';
+        if (event.key === 'Delete' && tag !== 'input' && !pickerOpen && selectedSlot != null) {
+            event.stopPropagation();
+            event.preventDefault();
+            deleteSelectedSlot();
+            return;
+        }
+        // Digits and Backspace are let through so the game's own text popups
+        // (like the stack-size prompt) can be typed into; our own inputs stop
+        // these events themselves.
+        if (/^[0-9]$/.test(String(event.key)) || event.key === 'Backspace') {
+            return;
+        }
         // Stop menu keystrokes before the game sees them. Keyup is deliberately
         // left alone so a held movement key cannot stay "down" after closing.
         event.stopPropagation();

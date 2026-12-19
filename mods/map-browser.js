@@ -7,11 +7,60 @@
     }
 
     const api = window.IdleonMod;
+    const WORLDS = 7;
+    const MAPS_PER_WORLD = 50;
+    const FAVOURITES_KEY = 'idleon-mod-tp-favourites';
     let root = null;
     let list = null;
+    let mapView = null;
+    let listView = null;
     let searchInput = null;
+    let tabMapButton = null;
+    let tabListButton = null;
     let visible = false;
+    let currentTab = 'map';
     let allMaps = [];
+    let favourites = readFavourites();
+
+    function readFavourites() {
+        try {
+            const raw = window.localStorage.getItem(FAVOURITES_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed.map(Number).filter((id) => Number.isFinite(id)) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function saveFavourites() {
+        try {
+            window.localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favourites));
+        } catch {
+            // Ignore storage failures.
+        }
+    }
+
+    function toggleFavourite(id) {
+        const index = favourites.indexOf(Number(id));
+        if (index >= 0) {
+            favourites.splice(index, 1);
+        } else {
+            favourites.push(Number(id));
+        }
+        saveFavourites();
+        render();
+    }
+
+    function favouriteMaps() {
+        const result = [];
+        for (const id of favourites) {
+            const map = allMaps.find((entry) => entry.id === id);
+            if (map) {
+                result.push(map);
+            }
+        }
+        return result;
+    }
 
     function normalize(value) {
         return String(value == null ? '' : value).toLowerCase().replace(/[\s_]+/g, '');
@@ -57,20 +106,36 @@
         }
     }
 
+    function worldOf(id) {
+        return Math.max(1, Math.min(WORLDS, Math.floor(Number(id) / MAPS_PER_WORLD) + 1));
+    }
+
+    function currentMapId() {
+        const gga = api.getGGA();
+        return gga ? Number(gga.CurrentMap) : -1;
+    }
+
     function addRow(map) {
         const row = document.createElement('div');
-        row.textContent = `${String(map.id).padStart(3, ' ')}  ${map.display}  (${map.internal})`;
+        const favourite = favourites.includes(map.id);
+        row.textContent = `${favourite ? '★' : ' '} ${String(map.id).padStart(3, ' ')}  ${map.display}  (${map.internal})`;
         Object.assign(row.style, {
             padding: '3px 8px',
             cursor: 'pointer',
             borderBottom: '1px solid rgba(140, 180, 255, 0.08)',
             whiteSpace: 'nowrap',
+            color: favourite ? '#ffd39b' : '',
         });
         row.addEventListener('mouseenter', () => {
             row.style.background = 'rgba(100, 150, 255, 0.18)';
         });
         row.addEventListener('mouseleave', () => {
             row.style.background = '';
+        });
+        row.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleFavourite(map.id);
         });
         row.addEventListener('click', (event) => {
             event.stopPropagation();
@@ -80,19 +145,32 @@
         list.appendChild(row);
     }
 
-    function render() {
+    function renderList() {
         if (!list) {
             return;
         }
         const filter = normalize(searchInput ? searchInput.value : '');
         list.textContent = '';
+        const matchesFilter = (map) => !filter || normalize(map.internal).includes(filter) || normalize(map.display).includes(filter);
+        const favouritesShown = favouriteMaps().filter(matchesFilter);
+        if (favouritesShown.length) {
+            const heading = document.createElement('div');
+            heading.textContent = '★ FAVOURITES (right-click to send back)';
+            Object.assign(heading.style, {
+                padding: '3px 8px',
+                color: '#ffd39b',
+                fontSize: '9px',
+                fontWeight: 'bold',
+                letterSpacing: '1px',
+            });
+            list.appendChild(heading);
+            for (const map of favouritesShown) {
+                addRow(map);
+            }
+        }
         let count = 0;
         for (const map of allMaps) {
-            if (
-                filter &&
-                !normalize(map.internal).includes(filter) &&
-                !normalize(map.display).includes(filter)
-            ) {
+            if (favourites.includes(map.id) || !matchesFilter(map)) {
                 continue;
             }
             addRow(map);
@@ -100,7 +178,7 @@
                 break;
             }
         }
-        if (!count) {
+        if (!count && !favouritesShown.length) {
             const empty = document.createElement('div');
             empty.textContent = 'No maps match that filter.';
             Object.assign(empty.style, { padding: '10px', color: '#9fb0d0' });
@@ -108,9 +186,155 @@
         }
     }
 
-    function refresh() {
+    function makeMapTile(map, current) {
+        const tile = document.createElement('div');
+        Object.assign(tile.style, {
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: '1px',
+            minWidth: '0',
+            minHeight: '38px',
+            padding: '5px 8px',
+            cursor: 'pointer',
+            background: current ? 'rgba(80, 220, 150, 0.16)' : 'rgba(70, 110, 190, 0.14)',
+            border: `1px solid ${current ? 'rgba(125, 255, 176, 0.5)' : 'rgba(140, 180, 255, 0.22)'}`,
+            borderRadius: '5px',
+        });
+        const name = document.createElement('div');
+        const favourite = favourites.includes(map.id);
+        name.textContent = favourite ? `★ ${map.display}` : map.display;
+        Object.assign(name.style, {
+            fontWeight: 'bold',
+            fontSize: '10px',
+            color: current ? '#c9ffe1' : '#e4ebff',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+        });
+        const meta = document.createElement('div');
+        meta.textContent = `${map.internal} · ${map.id}`;
+        Object.assign(meta.style, {
+            color: '#7688ad',
+            fontSize: '8px',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+        });
+        tile.title = `${map.display} (${map.internal}) [id ${map.id}]`;
+        tile.append(name, meta);
+        tile.addEventListener('mouseenter', () => {
+            tile.style.background = 'rgba(105, 150, 255, 0.3)';
+        });
+        tile.addEventListener('mouseleave', () => {
+            tile.style.background = current ? 'rgba(80, 220, 150, 0.16)' : 'rgba(70, 110, 190, 0.14)';
+        });
+        tile.addEventListener('click', (event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            teleport(map);
+        });
+        tile.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleFavourite(map.id);
+        });
+        return tile;
+    }
+
+    function renderMap() {
+        if (!mapView) {
+            return;
+        }
+        const scrollTop = Number(mapView.scrollTop) || 0;
+        mapView.textContent = '';
+        const current = currentMapId();
+        const favouritesList = favouriteMaps();
+        if (favouritesList.length) {
+            const section = document.createElement('div');
+            Object.assign(section.style, { padding: '6px 10px 10px' });
+            const heading = document.createElement('div');
+            heading.textContent = '★ FAVOURITES (right-click to send back)';
+            Object.assign(heading.style, {
+                padding: '4px 0 6px',
+                color: '#ffd39b',
+                fontSize: '10px',
+                fontWeight: 'bold',
+                letterSpacing: '1px',
+            });
+            const grid = document.createElement('div');
+            Object.assign(grid.style, {
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                gridAutoRows: 'min-content',
+                alignContent: 'start',
+                gap: '4px',
+            });
+            for (const map of favouritesList) {
+                grid.appendChild(makeMapTile(map, map.id === current));
+            }
+            section.append(heading, grid);
+            mapView.appendChild(section);
+        }
+        for (let world = 1; world <= WORLDS; world++) {
+            const maps = allMaps.filter((map) => worldOf(map.id) === world && !favourites.includes(map.id));
+            if (!maps.length) {
+                continue;
+            }
+            const section = document.createElement('div');
+            Object.assign(section.style, { padding: '6px 10px 10px' });
+            const heading = document.createElement('div');
+            heading.textContent = `WORLD ${world}  ·  ${maps.length} map${maps.length === 1 ? '' : 's'}`;
+            Object.assign(heading.style, {
+                padding: '4px 0 6px',
+                color: '#8aa9ee',
+                fontSize: '10px',
+                fontWeight: 'bold',
+                letterSpacing: '1px',
+            });
+            const grid = document.createElement('div');
+            Object.assign(grid.style, {
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                gridAutoRows: 'min-content',
+                alignContent: 'start',
+                gap: '4px',
+            });
+            for (const map of maps) {
+                grid.appendChild(makeMapTile(map, map.id === current));
+            }
+            section.append(heading, grid);
+            mapView.appendChild(section);
+        }
+    }
+
+    function render() {
         allMaps = getMaps();
+        renderList();
+        renderMap();
+    }
+
+    function selectTab(tab) {
+        currentTab = tab;
+        if (mapView && listView) {
+            mapView.style.display = tab === 'map' ? 'block' : 'none';
+            listView.style.display = tab === 'list' ? 'flex' : 'none';
+        }
+        if (tabMapButton && tabListButton) {
+            for (const [button, value] of [[tabMapButton, 'map'], [tabListButton, 'list']]) {
+                button.style.background = value === tab ? 'rgba(80, 220, 150, 0.16)' : 'rgba(255, 255, 255, 0.05)';
+                button.style.color = value === tab ? '#c9ffe1' : '#9fb0d0';
+                button.style.borderColor = value === tab ? 'rgba(125, 255, 176, 0.45)' : 'rgba(140, 180, 255, 0.22)';
+            }
+        }
+        if (tab === 'list' && searchInput && searchInput.focus) {
+            searchInput.focus();
+        }
+    }
+
+    function refresh() {
         render();
+        selectTab(currentTab);
     }
 
     function block(event) {
@@ -127,8 +351,6 @@
             hide();
             return;
         }
-        // Keep menu keys out of the game, but leave keyup alone so movement
-        // keys cannot get stuck if a menu was opened while one was held.
         event.stopPropagation();
     }
 
@@ -137,7 +359,7 @@
         if (root) {
             root.style.display = 'flex';
             refresh();
-            setTimeout(() => searchInput && searchInput.focus(), 0);
+            setTimeout(() => currentTab === 'list' && searchInput && searchInput.focus(), 0);
         }
     }
 
@@ -146,6 +368,23 @@
         if (root) {
             root.style.display = 'none';
         }
+    }
+
+    function makeTabButton(label) {
+        const button = document.createElement('span');
+        button.textContent = label;
+        Object.assign(button.style, {
+            padding: '2px 10px',
+            color: '#9fb0d0',
+            background: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(140, 180, 255, 0.22)',
+            borderRadius: '5px',
+            fontSize: '10px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            userSelect: 'none',
+        });
+        return button;
     }
 
     function build() {
@@ -177,7 +416,7 @@
         Object.assign(header.style, {
             display: 'flex',
             alignItems: 'center',
-            gap: '10px',
+            gap: '8px',
             padding: '8px 12px',
             borderBottom: '1px solid rgba(140, 180, 255, 0.25)',
             color: '#8ab4ff',
@@ -186,6 +425,16 @@
         const headerTitle = document.createElement('div');
         headerTitle.textContent = 'Map Teleporter';
         Object.assign(headerTitle.style, { flex: '1', minWidth: '0' });
+        tabMapButton = makeTabButton('Map');
+        tabListButton = makeTabButton('List');
+        tabMapButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            selectTab('map');
+        });
+        tabListButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            selectTab('list');
+        });
         const backButton = document.createElement('span');
         backButton.textContent = '‹ Back';
         backButton.title = 'Back to mod menu (F8)';
@@ -208,7 +457,13 @@
             event.stopPropagation();
             api.showMainMenu();
         });
-        header.append(headerTitle, backButton);
+        header.append(headerTitle, tabMapButton, tabListButton, backButton);
+
+        mapView = document.createElement('div');
+        Object.assign(mapView.style, { flex: '1', overflowY: 'auto', padding: '2px 0' });
+
+        listView = document.createElement('div');
+        Object.assign(listView.style, { flex: '1', minHeight: '0', flexDirection: 'column', display: 'none' });
 
         const searchWrap = document.createElement('div');
         Object.assign(searchWrap.style, { padding: '8px 12px', borderBottom: '1px solid rgba(140, 180, 255, 0.15)' });
@@ -225,7 +480,7 @@
             font: 'inherit',
             padding: '5px 8px',
         });
-        searchInput.addEventListener('input', render);
+        searchInput.addEventListener('input', renderList);
         searchWrap.appendChild(searchInput);
 
         list = document.createElement('div');
@@ -234,6 +489,7 @@
             overflowY: 'auto',
             padding: '4px 0',
         });
+        listView.append(searchWrap, list);
 
         const footer = document.createElement('div');
         footer.textContent = 'Click a map to teleport. Back returns to the menu.';
@@ -243,7 +499,7 @@
             color: '#9fb0d0',
         });
 
-        root.append(header, searchWrap, list, footer);
+        root.append(header, mapView, listView, footer);
         (document.body || document.documentElement).appendChild(root);
         api.makeDraggable(root, header);
 

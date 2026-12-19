@@ -10,7 +10,7 @@
     const HOLDER_KEYS = ['scripts.ActorEvents_124', 'scripts.ActorEvents_266'];
     const GIVE_FN = '_customBlock_GiveItem';
     const RENDER_LIMIT = 1000;
-    const QUICK_AMOUNTS = [1, 10, 100, 1000, 10000];
+    const QUICK_AMOUNTS = [1, 10, 100, 1000, 10000, 100000, 1000000];
     const EXCLUDED_IDS = new Set(['Blank', 'null', 'LockedInvSpace']);
     const EXCLUDED_NAMES = new Set(['ERROR', 'NULL']);
 
@@ -503,7 +503,7 @@
 
         amountRow.append(qtyLabel, qtyInput);
         for (const value of QUICK_AMOUNTS) {
-            const label = value >= 1000 ? `${value / 1000}K` : String(value);
+            const label = value >= 1000000 ? `${value / 1000000}M` : value >= 1000 ? `${value / 1000}K` : String(value);
             amountRow.appendChild(makeAmountButton(label, value));
         }
         const spacer = document.createElement('div');

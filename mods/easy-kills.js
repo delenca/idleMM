@@ -121,9 +121,14 @@
         if (Array.isArray(monsters)) {
             for (const actor of monsters) {
                 const behaviors = actor && actor.behaviors;
-                const behavior = behaviors && typeof behaviors.getBehavior === 'function'
-                    ? behaviors.getBehavior('ActorEvents_1')
-                    : null;
+                let behavior = null;
+                try {
+                    behavior = behaviors && typeof behaviors.getBehavior === 'function'
+                        ? behaviors.getBehavior('ActorEvents_1')
+                        : null;
+                } catch {
+                    behavior = null;
+                }
                 if (!behavior || behaviorOriginals.has(behavior)) {
                     continue;
                 }

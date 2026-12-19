@@ -74,6 +74,7 @@
         }
         const groupIndex = getGroupIndex(lists, api.getCurrentMapId());
         const group = lists.DeathNoteMobs[groupIndex] || [];
+        const currentMap = Number(api.getCurrentMapId());
         const seen = new Set();
         const mobs = [];
         let totalKills = 0;
@@ -84,6 +85,10 @@
                 continue;
             }
             seen.add(mapIndex);
+            // Only show the monsters that belong to the map you are on.
+            if (mapIndex !== currentMap) {
+                continue;
+            }
             const total = Number(lists.MapDetails[mapIndex] && lists.MapDetails[mapIndex][0] && lists.MapDetails[mapIndex][0][0]);
             const remaining = Number(gga.KillsLeft2Advance[mapIndex] && gga.KillsLeft2Advance[mapIndex][0]);
             if (!Number.isFinite(total) || !Number.isFinite(remaining)) {
@@ -154,6 +159,12 @@
 
             row.append(label, value);
             rows.appendChild(row);
+        }
+        if (!data.mobs.length) {
+            const empty = document.createElement('div');
+            empty.textContent = 'No Death Note monsters on this map';
+            Object.assign(empty.style, { color: '#8798ba', padding: '2px 0' });
+            rows.appendChild(empty);
         }
         root.style.display = 'flex';
     }
@@ -235,7 +246,7 @@
 
     api.command('deathnote', toggle, 'show the current world Death Note kill HUD', { world: 'all' });
     api.command('deathnotehud', toggle, 'show the current world Death Note kill HUD', { world: 'all' });
-    api.menu('Death Note HUD', toggle, 'show skulls and kill counts in every world', { world: 'all' });
+    api.menu('Death Note HUD', toggle, 'show skulls and kill counts for the current map', { world: 'all' });
     api.feature({
         name: 'Death Note HUD',
         world: 'all',
@@ -245,7 +256,7 @@
             return [
                 `Death Note HUD: ${enabled ? 'ON' : 'OFF'}`,
                 data ? `World ${data.groupIndex + 1}, total kills: ${formatNumber(data.totalKills)}, rank: ${data.rank}` : '',
-                'Visible in every world',
+                'Visible in every world, listing only the monsters on the current map',
                 'Toggle via F8 menu > Death Note HUD',
             ];
         },
